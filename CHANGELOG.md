@@ -10,6 +10,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Event descriptions for all 608 events in the panel's own complete event table (SPC4300, firmware 3.14.1), with SIA/CID codes, in `flexc/event_table.py` and `docs/EVENT_TABLE.md`. Existing descriptions are kept; events without one get the panel's English name ([#9](https://github.com/minimicro34/ha-spc-flexc/issues/9), [#26](https://github.com/minimicro34/ha-spc-flexc/pull/26)).
 - `spc_flexc.get_log` action: reads the panel's own logs (access per door, system, zone, wireless, FlexC ATS event and network logs, ATP logs) and returns the entries newest first. Read-only and for administrators only; card data and the panel's undecoded fields are not returned. One log read at a time per panel. Long logs need the long-reply acknowledgement fix ([#20](https://github.com/minimicro34/ha-spc-flexc/pull/20)). ([#25](https://github.com/minimicro34/ha-spc-flexc/pull/25))
+- Swedish integration translations by a native speaker, following the Swedish terms of the SPC panel's own interface; the card remains French/English ([#28](https://github.com/minimicro34/ha-spc-flexc/pull/28)).
 
 ### Changed
 
@@ -34,7 +35,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Contributors
 
-- Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for contributing the complete panel event catalogue, validating door event descriptions on real hardware, and implementing read-only panel log retrieval with privacy safeguards, hardware validation and regression tests ([#26](https://github.com/minimicro34/ha-spc-flexc/pull/26), [#25](https://github.com/minimicro34/ha-spc-flexc/pull/25)).
+- Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for contributing the complete panel event catalogue, validating door event descriptions on real hardware, implementing read-only panel log retrieval with privacy safeguards, hardware validation and regression tests, and contributing the Swedish translations ([#26](https://github.com/minimicro34/ha-spc-flexc/pull/26), [#25](https://github.com/minimicro34/ha-spc-flexc/pull/25), [#28](https://github.com/minimicro34/ha-spc-flexc/pull/28)).
 - Thanks to [@indigo2gm](https://github.com/indigo2gm) for reviewing and improving the Italian translations ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)).
 
 ---
