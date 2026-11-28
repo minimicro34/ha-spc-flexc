@@ -6,6 +6,7 @@ import asyncio
 import logging
 from contextlib import suppress
 from datetime import UTC, datetime
+from functools import partial
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -15,8 +16,10 @@ from .coordinator import SpcFlexCCoordinator, poll_delay_for_phase
 from .flexc.connection import FlexCCommandTimeout, FlexCError
 from .flexc.flexml import (
     FlexMLError,
+    build_door_config_command,
     build_door_control_command,
     build_door_status_batch,
+    parse_door_config,
     parse_door_control,
     parse_door_status,
 )
@@ -36,6 +39,18 @@ DOOR_ACTION_TARGET_MODES = {6: 2, 7: 0, 8: 1}
 DOOR_PERSISTENT_MODES = frozenset(DOOR_ACTION_TARGET_MODES.values())
 ZONE_CONTROL_VERIFY_ATTEMPTS = 3
 ZONE_CONTROL_VERIFY_DELAY = 0.25
+# Door events that state the door mode: 3007 Door Normal, 3008 Door Locked
+# (the panel's name for the blocked mode), 3009 Door Unlocked.
+DOOR_EVENT_MODES = {3007: 0, 3008: 1, 3009: 2}
+# 3010 Door Open / 3011 Door Closed: the door itself (open = True).
+DOOR_EVENT_OPEN = {3010: True, 3011: False}
+# 3000 Entry Granted, 3001 Entry Denied, 3002 Exit Granted, 3003 Exit Denied.
+DOOR_ACCESS_EVENTS = frozenset({3000, 3001, 3002, 3003})
+# GET_DOOR_CONFIG ATTRIB bits: DPS normally open, DRS normally open, DRS
+# ignored (checked against the web page on an SPC4300, 3.14.1).
+DOOR_ATTRIB_DPS_NO = 0x00000800
+DOOR_ATTRIB_DRS_NO = 0x00001000
+DOOR_ATTRIB_NO_DRS = 0x00800000
 
 
 class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
@@ -51,7 +66,39 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
     async def _async_discover_panel_objects(self) -> None:
         """Run standard discovery and start polling any detected doors."""
         await super()._async_discover_panel_objects()
+        await self._async_read_door_configs()
         self._schedule_door_polling()
+
+    async def _async_read_door_configs(self) -> None:
+        """Read each discovered door's configuration once (read-only, best effort).
+
+        A door whose configuration cannot be read (for example when
+        CMD_GET_DOOR_CONFIG is not ticked in the Command Profile) keeps working
+        as before; only the values below stay unknown.
+        """
+        for door_id in sorted(self._detected_door_ids):
+            door = self.state.doors.get(door_id)
+            if door is None or door.granted_time is not None:
+                continue
+            try:
+                async with self._client_operation_lock:
+                    await self.client.async_ensure_connected()
+                    command = build_door_config_command(
+                        door_id,
+                        self.client.command_username,
+                        self.client.command_password,
+                    )
+                    response = await async_retry_read_once(
+                        partial(self.client.async_send_flexml, command),
+                        description=f"reading door {door_id} configuration",
+                    )
+                config = parse_door_config(response, door_id)
+            except asyncio.CancelledError:
+                raise
+            except (FlexCError, FlexMLError) as err:
+                _LOGGER.debug("Door %d configuration not read: %s", door_id, err)
+                continue
+            apply_door_config(door, config)
 
     def _schedule_door_polling(self) -> None:
         """Start periodic status polling for discovered access-control doors."""
@@ -121,6 +168,8 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
     def _handle_flexc_event(self, event: dict[str, str]) -> None:
         """Schedule a fresh door read when a live DRS release is received."""
         super()._handle_flexc_event(event)
+        if apply_door_event(self.state.doors, event):
+            self.async_set_updated_data(self.state)
         if _int_or_none(event.get("EV_ID")) != 3012:
             return
         if not self._door_discovery_complete or not self._detected_door_ids:
@@ -205,8 +254,8 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
         """Store raw door states and return whether anything changed."""
         changed = False
         for raw_door in raw_doors:
-            door = _door_state_from_status(raw_door)
-            previous = self.state.doors.get(door.door_id)
+            previous = self.state.doors.get(int(raw_door["DOOR_ID"]))
+            door = _door_state_from_status(raw_door, previous)
             if previous is None or previous.raw != door.raw:
                 changed = True
             self.state.doors[door.door_id] = door
@@ -231,7 +280,7 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
             door_id = int(raw_door["DOOR_ID"])
             previous = self.state.doors.get(door_id)
             previous_mode = None if previous is None else previous.mode
-            door = _door_state_from_status(raw_door)
+            door = _door_state_from_status(raw_door, previous)
             if previous is None or previous.raw != door.raw:
                 _LOGGER.info(
                     "Door %d reconciliation changed state after reconnect: "
@@ -600,8 +649,67 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
         await super().async_shutdown()
 
 
-def _door_state_from_status(raw_door: dict[str, str]) -> DoorState:
-    """Build a door state while preserving all raw FlexC values."""
+def apply_door_event(doors: dict[int, DoorState], event: dict[str, str]) -> bool:
+    """Update a known door from its own event; return whether it changed.
+
+    Only what the event states: the mode (3007-3009), the door opened or
+    closed (3010/3011) and the last access event (3000-3003). Polling
+    confirms the mode and contacts at its next read.
+    """
+    event_id = _int_or_none(event.get("EV_ID"))
+    door_id = _int_or_none(event.get("DOOR_ID"))
+    door = doors.get(door_id) if door_id is not None else None
+    if event_id is None or door is None:
+        return False
+    if event_id in DOOR_EVENT_MODES:
+        mode = DOOR_EVENT_MODES[event_id]
+        if door.mode == mode:
+            return False
+        door.mode = mode
+        return True
+    if event_id in DOOR_EVENT_OPEN:
+        # Store the contact value that means this, as DOOR_STATUS reports it.
+        contact = int(DOOR_EVENT_OPEN[event_id] != bool(door.dps_normally_open))
+        if door.dps_input == contact:
+            return False
+        door.dps_input = contact
+        return True
+    if event_id in DOOR_ACCESS_EVENTS:
+        door.last_access_event = event_id
+        door.last_access_at = datetime.now(UTC)
+        door.last_access_user_id = _int_or_none(event.get("USER_ID"))
+        return True
+    return False
+
+
+def apply_door_config(door: DoorState, config: dict[str, str]) -> None:
+    """Keep what the door's GET_DOOR_CONFIG reply says."""
+    door.granted_time = _int_or_none(config.get("GRANTED_TIME"))
+    try:
+        attrib: int | None = int(config.get("ATTRIB", ""), 16)
+    except ValueError:
+        attrib = None
+    if attrib is not None:
+        door.dps_normally_open = bool(attrib & DOOR_ATTRIB_DPS_NO)
+        door.drs_normally_open = bool(attrib & DOOR_ATTRIB_DRS_NO)
+        door.drs_ignored = bool(attrib & DOOR_ATTRIB_NO_DRS)
+
+
+def _door_state_from_status(
+    raw_door: dict[str, str], previous: DoorState | None = None
+) -> DoorState:
+    """Build a door state while preserving all raw FlexC values.
+
+    The configuration and the last access event are carried over from
+    ``previous``.
+    """
+    door = _door_state_from_status_only(raw_door)
+    door.keep_from(previous)
+    return door
+
+
+def _door_state_from_status_only(raw_door: dict[str, str]) -> DoorState:
+    """Build a door state from DOOR_STATUS alone."""
     return DoorState(
         door_id=int(raw_door["DOOR_ID"]),
         name=raw_door.get("DOOR_NAME")
@@ -622,6 +730,8 @@ def _door_state_from_status(raw_door: dict[str, str]) -> DoorState:
         entry_exit=_bool_or_none(raw_door.get("ENTRY_EXIT")),
         normal_allowed=_bool_or_none(raw_door.get("NORMAL_ALLOWED")),
         lock_allowed=_bool_or_none(raw_door.get("LOCK_ALLOWED")),
+        unlock_allowed=_bool_or_none(raw_door.get("UNLOCK_ALLOWED")),
+        momentary_allowed=_bool_or_none(raw_door.get("MOMENTARY_ALLOWED")),
         raw=dict(raw_door),
         updated_at=datetime.now(UTC),
     )

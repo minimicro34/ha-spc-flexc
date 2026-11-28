@@ -27,11 +27,25 @@
   },
   "entity": {
     "binary_sensor": {
+      "door_open": {"name": "Door"},
+      "door_exit_button": {
+        "name": "Exit button",
+        "state": {"off": "Normal", "on": "Pressed"}
+      },
       "xbus_tamper_fault": {"name": "Tamper fault"},
       "xbus_tamper_inhibited": {"name": "Inhibition"},
       "xbus_tamper_isolated": {"name": "Isolation"}
     },
     "sensor": {
+      "door_last_access": {
+        "name": "Last access",
+        "state": {
+          "entry_granted": "Entry granted",
+          "entry_denied": "Entry denied",
+          "exit_granted": "Exit granted",
+          "exit_denied": "Exit denied"
+        }
+      },
       "xbus_aux_voltage": {"name": "Auxiliary voltage"},
       "xbus_aux_current": {"name": "Auxiliary current"},
       "xbus_diagnostics": {"name": "X-BUS diagnostics"},

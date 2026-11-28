@@ -32,6 +32,16 @@
       },
       "xbus_tamper_isolated": {
         "name": "Sabotage isolerat"
+      },
+      "door_open": {
+        "name": "Dörr"
+      },
+      "door_exit_button": {
+        "name": "Öppnaknapp",
+        "state": {
+          "off": "Normal",
+          "on": "Aktiv"
+        }
       }
     },
     "sensor": {
@@ -94,6 +104,15 @@
       },
       "xbus_isolate_raw": {
         "name": "Rå isolering"
+      },
+      "door_last_access": {
+        "name": "Senaste passage",
+        "state": {
+          "entry_granted": "Inpassage godkänd",
+          "entry_denied": "Inpassage nekad",
+          "exit_granted": "Utpassage godkänd",
+          "exit_denied": "Utpassage nekad"
+        }
       }
     },
     "button": {

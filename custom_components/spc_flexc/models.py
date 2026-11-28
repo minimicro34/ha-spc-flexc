@@ -223,8 +223,59 @@ class DoorState:
     entry_exit: bool | None = None
     normal_allowed: bool | None = None
     lock_allowed: bool | None = None
+    unlock_allowed: bool | None = None
+    momentary_allowed: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     updated_at: datetime | None = None
+    # From GET_DOOR_CONFIG (read once at discovery): seconds the lock is
+    # released after a granted entry, and the ATTRIB bits that say whether the
+    # door contact (DPS) and exit button (DRS) are normally open and whether
+    # the exit button is ignored. None until the configuration is read.
+    granted_time: int | None = None
+    dps_normally_open: bool | None = None
+    drs_normally_open: bool | None = None
+    drs_ignored: bool | None = None
+    # Last access event for this door (3000-3003), as the event gives it.
+    last_access_event: int | None = None
+    last_access_at: datetime | None = None
+    last_access_user_id: int | None = None
+
+    def keep_from(self, previous: "DoorState | None") -> None:
+        """Carry over what DOOR_STATUS does not report: configuration, last access."""
+        if previous is None:
+            return
+        for name in (
+            "granted_time",
+            "dps_normally_open",
+            "drs_normally_open",
+            "drs_ignored",
+            "last_access_event",
+            "last_access_at",
+            "last_access_user_id",
+        ):
+            setattr(self, name, getattr(previous, name))
+
+    @property
+    def door_is_open(self) -> bool | None:
+        """Whether the door is open: DPS_INPUT against the contact's rest state.
+
+        DPS_INPUT is the contact (1 = open contact); on a normally-open
+        contact that means the door is closed. Until the configuration is
+        read the contact is taken as normally closed, the common case.
+        """
+        if self.dps_input is None:
+            return None
+        return (self.dps_input != 0) != bool(self.dps_normally_open)
+
+    @property
+    def exit_button_pressed(self) -> bool | None:
+        """Whether the exit button is pressed: DRS_INPUT against its rest state.
+
+        None until the configuration is read, or when the door ignores DRS.
+        """
+        if self.drs_input is None or self.drs_normally_open is None or self.drs_ignored:
+            return None
+        return (self.drs_input != 0) != self.drs_normally_open
 
 
 @dataclass

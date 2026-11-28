@@ -35,6 +35,16 @@
       },
       "xbus_tamper_isolated": {
         "name": "Isolation"
+      },
+      "door_open": {
+        "name": "Porte"
+      },
+      "door_exit_button": {
+        "name": "Bouton de sortie",
+        "state": {
+          "off": "Normal",
+          "on": "Appuyé"
+        }
       }
     },
     "sensor": {
@@ -55,6 +65,15 @@
       },
       "xbus_output_count": {
         "name": "Nombre de sorties"
+      },
+      "door_last_access": {
+        "name": "Dernier accès",
+        "state": {
+          "entry_granted": "Entrée autorisée",
+          "entry_denied": "Entrée refusée",
+          "exit_granted": "Sortie autorisée",
+          "exit_denied": "Sortie refusée"
+        }
       }
     },
     "button": {

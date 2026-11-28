@@ -106,6 +106,13 @@ def build_door_status_batch(
     return _build_command_envelope(body, username, password)
 
 
+def build_door_config_command(door_id: int, username: str, password: str) -> str:
+    """Build CMD_GET_DOOR_CONFIG for one door (read-only)."""
+    return _build_command_envelope(
+        f'<CMD_GET_DOOR_CONFIG DOOR_ID="{int(door_id)}" />', username, password
+    )
+
+
 def build_door_control_command(
     door_id: int, action: int, username: str, password: str
 ) -> str:
@@ -252,6 +259,27 @@ def parse_door_control(response: str) -> None:
     if reply is None:
         raise FlexMLError("REPLY_DOOR_CONTROL not found")
     _validate_reply(reply, "REPLY_DOOR_CONTROL")
+
+
+def parse_door_config(response: str, door_id: int) -> dict[str, str]:
+    """Parse REPLY_GET_DOOR_CONFIG and return the DOOR_CONFIG attributes.
+
+    Times such as GRANTED_TIME are in seconds. DOOR_TRIGGER_CONFIG rows are
+    not returned.
+    """
+    root = _parse_reply_root(response)
+    reply = root.find("REPLY_GET_DOOR_CONFIG")
+    if reply is None:
+        raise FlexMLError("REPLY_GET_DOOR_CONFIG not found")
+    _validate_reply(reply, "REPLY_GET_DOOR_CONFIG")
+    config = reply.find("DOOR_CONFIG")
+    if config is None:
+        raise FlexMLError("DOOR_CONFIG not found")
+    if config.get("DOOR_ID") != str(door_id):
+        raise FlexMLError(
+            f"DOOR_CONFIG returned unexpected DOOR_ID={config.get('DOOR_ID')!r}"
+        )
+    return dict(config.attrib)
 
 
 def parse_mg_status(response: str) -> list[dict[str, str]]:

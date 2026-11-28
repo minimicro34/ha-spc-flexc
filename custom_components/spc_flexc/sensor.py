@@ -101,6 +101,7 @@ async def async_setup_entry(
                 (
                     SpcDoorStatusSensor(coordinator, door_id),
                     SpcDoorModeSensor(coordinator, door_id),
+                    SpcDoorLastAccessSensor(coordinator, door_id),
                 )
             )
 
@@ -473,6 +474,53 @@ class SpcDoorModeSensor(SpcDoorSensorBase):
     def native_value(self) -> int | None:
         door = self._door()
         return None if door is None else door.mode
+
+
+# The panel's access events for a door (event table names).
+DOOR_ACCESS_STATES = {
+    3000: "entry_granted",
+    3001: "entry_denied",
+    3002: "exit_granted",
+    3003: "exit_denied",
+}
+
+
+class SpcDoorLastAccessSensor(SpcDoorSensorBase):
+    """The door's last access event (3000-3003) since Home Assistant started.
+
+    The state is the event; the attributes are when Home Assistant received
+    it and the user number exactly as the event gives it (no name).
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = "door_last_access"
+
+    def __init__(self, coordinator: SpcFlexCCoordinator, door_id: int) -> None:
+        super().__init__(coordinator, door_id)
+        self._attr_options = list(DOOR_ACCESS_STATES.values())
+        self._attr_unique_id = (
+            f"{coordinator.entry.entry_id}_door_{door_id}_last_access"
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        door = self._door()
+        if door is None or door.last_access_event is None:
+            return None
+        return DOOR_ACCESS_STATES.get(door.last_access_event)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        door = self._door()
+        if door is None:
+            return {}
+        return {
+            "event_id": door.last_access_event,
+            "received_at": None
+            if door.last_access_at is None
+            else door.last_access_at.isoformat(),
+            "user_id": door.last_access_user_id,
+        }
 
 
 class SpcXBusSensorBase(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
