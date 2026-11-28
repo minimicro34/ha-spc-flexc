@@ -120,6 +120,18 @@
     }
   },
   "exceptions": {
+    "no_loaded_entry": {
+      "message": "Ingen laddad SPC FlexC-integration hittades."
+    },
+    "several_entries": {
+      "message": "Det finns flera SPC FlexC-centraler; välj en med config_entry_id."
+    },
+    "log_needs_id": {
+      "message": "Loggen {log} behöver ett id (dörr-, sektions- eller ATS-nummer)."
+    },
+    "log_read_failed": {
+      "message": "Kunde inte läsa loggen {log}: {error}"
+    },
     "area_not_ready_engineer": {
       "message": "Kan inte tillkoppla {area}: installatörsläge är aktivt (SPC-orsak {reason})."
     },
@@ -143,6 +155,12 @@
     },
     "global_disarm_incomplete": {
       "message": "SPC:s frånkoppling av alla områden blev inte fullständig. Fel: {errors}"
+    },
+    "log_read_busy": {
+      "message": "En annan logg läses redan från centralen. Försök igen när den är klar."
+    },
+    "log_not_permitted": {
+      "message": "Centralen tillåter inte att {log}-loggen läses: CMD_{command} är inte markerad i ATS:ens kommandoprofil."
     }
   },
   "options": {
@@ -157,6 +175,48 @@
     },
     "error": {
       "invalid_aliases": "Använd ett numeriskt USER_ID=Visningsnamn per rad."
+    }
+  },
+  "selector": {
+    "log": {
+      "options": {
+        "access": "Passerlogg (dörr)",
+        "system": "Systemlogg",
+        "zone": "Sektionslogg",
+        "ats": "FlexC ATS-händelselogg",
+        "ats_network": "FlexC ATS-nätverkslogg",
+        "atp": "FlexC ATP-logg",
+        "atp_network": "FlexC ATP-nätverkslogg",
+        "wireless": "Trådlös logg"
+      }
+    }
+  },
+  "services": {
+    "get_log": {
+      "name": "Läs centralens logg",
+      "description": "Läser en logg från SPC-centralen och returnerar posterna, nyaste först. Endast för administratörer. Kortdata och okodade fält från centralen returneras inte; centralens texter returneras som de är skrivna. Centralen skickar alltid hela loggen; gränsen kortar bara resultatet.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Central",
+          "description": "SPC FlexC-central. Behövs bara om det finns flera."
+        },
+        "log": {
+          "name": "Logg",
+          "description": "Vilken logg som ska läsas."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Dörrnummer för passerloggen, sektionsnummer för sektionsloggen, ATS-nummer för ATS-händelseloggen."
+        },
+        "limit": {
+          "name": "Max antal",
+          "description": "Högsta antal poster som returneras."
+        },
+        "atp": {
+          "name": "ATP",
+          "description": "ATP-nummer inom ATS:en, för ATP-loggarna (standard 1)."
+        }
+      }
     }
   }
 }
