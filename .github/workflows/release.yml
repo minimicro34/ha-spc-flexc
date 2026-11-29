@@ -19,7 +19,7 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: signed-release
@@ -63,9 +63,25 @@ jobs:
             coverage.json
           retention-days: 3
 
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hacs/action@main
+        with:
+          category: integration
+
   release:
     name: Sign tag and publish
-    needs: quality
+    needs: [quality, hassfest, hacs]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop/v1.1.5'
     env:
@@ -184,45 +200,33 @@ jobs:
           comparison_url = footer_line.partition("**Full Changelog:** ")[2].strip()
           if not comparison_url.startswith(("https://", "http://")):
               raise SystemExit(f"Invalid Full Changelog URL in {version} section")
-          # The workflow owns CI metrics; changelog validation is for manual checks.
-          notes = re.sub(r"(?ms)^### Tests\n.*?(?=^### |\Z)", "", notes)
-          manual_validation = re.search(
-              r"(?ms)^### Validation\n(.*?)(?=^### |\Z)", notes
-          )
+          notes = "\n".join(line for line in notes.splitlines() if not line.startswith("**Full Changelog:** ")).strip()
           manual_checks = []
-          if manual_validation:
-              for line in manual_validation.group(1).splitlines():
+          for section in re.finditer(r"(?ms)^### (?:Validation|Tests|Testing)[ \t]*\n(.*?)(?=^### |^---[ \t]*$|\Z)", notes):
+              for line in section.group(1).splitlines():
                   if not line.strip().startswith("- "):
                       continue
-                  # Ignore legacy CI metrics so they cannot appear twice.
-                  if re.search(
-                      r"(?i)(\b\d+\s+(?:python|javascript|js)?\s*tests?\s+passed\b|"
-                      r"\bcoverage\s+\d|\bmake check\b|\bquality checks\b|"
-                      r"\bautomated tests\b|\bfrontend tests\b)",
-                      line,
-                  ):
+                  if re.search(r"(?i)(\b\d+\s+(?:python|javascript|js)?\s*tests? passed\b|\bcoverage\s*:?\s*\d|\bmake check\b|\b(?:automated tests|frontend tests|quality checks|integration validation)\b|^\s*-\s*(?:Python|JavaScript|Quality):|(?:HACS and Hassfest|Hassfest and HACS|Ruff and Mypy).*passed)", line):
                       continue
                   manual_checks.append(line)
-          notes = re.sub(r"(?ms)^### Validation\n.*?(?=^### |\Z)", "", notes).strip()
-
-          # Remove the original comparison footer; re-add it at the end.
-          notes = "\n".join(
-              line for line in notes.splitlines()
-              if not line.startswith("**Full Changelog:** ")
-          ).strip()
+          notes = re.sub(r"(?ms)^### (?:Validation|Tests|Testing)[ \t]*\n.*?(?=^### |^---[ \t]*$|\Z)", "", notes).strip()
 
           log = Path("quality.log").read_text(encoding="utf-8")
-          pytest = re.findall(r"(?m)(\d+) passed\b", log)
-          coverage_data = json.loads(Path("coverage.json").read_text(encoding="utf-8"))
-          coverage = coverage_data["totals"]["percent_covered"]
-          js = re.findall(r"(?m)^\s*(?:#|ℹ)\s*pass\s+(\d+)\s*$", log)
-          if not pytest or not isinstance(coverage, (int, float)) or not js:
-              raise SystemExit(f"Unable to extract validated metrics: Python={pytest}, coverage={coverage}, JS={js}. Inspect quality artifacts.")
+          tests = re.findall(r"(?m)(\d+) passed\b", log)
+          coverage = json.loads(Path("coverage.json").read_text(encoding="utf-8"))["totals"]["percent_covered"]
+          js_tests = re.findall(r"(?m)^\s*(?:#|ℹ)\s*tests\s+(\d+)\s*$", log)
+          js_pass = re.findall(r"(?m)^\s*(?:#|ℹ)\s*pass\s+(\d+)\s*$", log)
+          js_fail = re.findall(r"(?m)^\s*(?:#|ℹ)\s*fail\s+(\d+)\s*$", log)
+          if not tests or not isinstance(coverage, (int, float)) or not js_tests or not js_pass or not js_fail:
+              raise SystemExit("Missing validated Python, coverage or JavaScript metrics")
+          if int(tests[-1]) == 0 or not 80 <= coverage <= 100 or int(js_tests[-1]) == 0 or js_tests[-1] != js_pass[-1] or js_fail[-1] != "0":
+              raise SystemExit("Invalid or unsuccessful validation metrics")
 
           validation = [
-              f"- **Automated tests:** {pytest[-1]} Python tests passed with {coverage:.2f}% coverage.",
-              f"- **Frontend tests:** {js[-1]} JavaScript tests passed for the SPC FlexC Card.",
+              f"- **Automated tests:** {tests[-1]} Python tests passed with {coverage:.2f}% coverage.",
+              f"- **Frontend tests:** {js_pass[-1]} JavaScript tests passed for the SPC FlexC Card.",
               "- **Quality checks:** `make check` passed.",
+              "- **Integration validation:** HACS and Hassfest passed.",
               *manual_checks,
           ]
           # Insert Validation before Known limitations rather than appending it.
