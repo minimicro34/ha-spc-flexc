@@ -340,12 +340,16 @@ Routine PIR, EVENT and POLL resynchronization traces are logged at
 ## SPC FlexC Card
 
 Starting with **SPC FlexC v1.1.2**, the SPC FlexC Card is bundled with this
-integration. **The bundled SPC FlexC Card is v1.1.0**. It is no longer
-distributed as a separate HACS Dashboard plugin.
+integration. It is no longer distributed as a separate HACS Dashboard plugin.
+The integration and bundled card versions are documented in the
+[release notes](https://github.com/minimicro34/ha-spc-flexc/releases) and
+[CHANGELOG.md](CHANGELOG.md).
 
 The integration serves the bundled card at
-`/spc_flexc/ha-spc-flexc-card.js?v=1.1.0` and automatically registers it as a
+`/spc_flexc/ha-spc-flexc-card.js?v=<version>` and automatically registers it as a
 Lovelace JavaScript module when resources are managed in storage mode.
+The `<version>` parameter corresponds to the installed bundled card version
+and is managed automatically for cache busting in storage mode.
 The card supports alarm control, areas, detectors, doors, Mapping Gates,
 X-BUS and system diagnostics. The bundled card preserves the physical detector
 icon and displays separate tamper/trouble labels and counts in detector groups
@@ -380,7 +384,7 @@ are not persistent alarm states. Use the custom card type
 
 1. Update the SPC FlexC integration and restart Home Assistant.
 2. In **Settings → Dashboards → Resources**, verify that the bundled
-   `/spc_flexc/ha-spc-flexc-card.js?v=1.1.0` resource is registered.
+   `/spc_flexc/ha-spc-flexc-card.js?v=<version>` resource is registered, with `<version>` matching the installed bundled card.
    If a single legacy HACS resource exists, the integration migrates its
    resource URL automatically.
 3. Uninstall the old **SPC FlexC Card** Dashboard repository from HACS.
