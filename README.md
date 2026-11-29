@@ -329,6 +329,8 @@ retained in this diagnostic history. The history is in memory only and resets
 when the integration reloads. It is intended for event discovery, not a
 permanent audit log or an implementation of additional devices.
 
+Diagnostic FlexC event classifications are historical observations, not persistent alarm states. The optional last-event diagnostic sensor may expose `alarm_type` and `alarm_transition` for validated keypad and user alarm events; these fields must not be interpreted as proof that an alarm is still active.
+
 Routine PIR, EVENT and POLL resynchronization traces are logged at
 `DEBUG`, not `INFO`. To capture detailed timing, enable DEBUG logging for
 `custom_components.spc_flexc` temporarily.
@@ -378,7 +380,7 @@ are not persistent alarm states. Use the custom card type
 
 1. Update the SPC FlexC integration and restart Home Assistant.
 2. In **Settings → Dashboards → Resources**, verify that the bundled
-   `/spc_flexc/ha-spc-flexc-card.js?v=1.0.18` resource is registered.
+   `/spc_flexc/ha-spc-flexc-card.js?v=1.1.0` resource is registered.
    If a single legacy HACS resource exists, the integration migrates its
    resource URL automatically.
 3. Uninstall the old **SPC FlexC Card** Dashboard repository from HACS.
@@ -395,18 +397,28 @@ Do not edit Home Assistant's `.storage` files manually.
 
 ### Frontend development
 
-The canonical JavaScript sources and build tooling now live in
-[`frontend/`](frontend/). With Node.js 20 or later:
+The canonical JavaScript sources and build tooling live in
+[`frontend/`](frontend/). The card version has one editable source:
+`frontend/package.json`. With Node.js 20 or later:
 
 ```bash
 cd frontend
+npm ci
 npm run build
 npm run check
 ```
 
-The build generates
-`custom_components/spc_flexc/www/ha-spc-flexc-card.js`. Commit the
-generated file with any frontend source changes. The former
+The build updates `package-lock.json` and generates
+`custom_components/spc_flexc/www/ha-spc-flexc-card.js`. The integration reads
+the embedded card version for its Lovelace cache-busting URL. Commit source
+changes and generated artifacts together; CI checks consistency rather than
+rebuilding them.
+
+From the repository root, run `make card-test` for Node.js regression tests.
+`make check` includes these tests alongside Python checks; CI also runs the
+frontend bundle check and `make coverage`.
+
+The former
 [standalone card repository](https://github.com/minimicro34/ha-spc-flexc-card)
 is retained as development history.
 
@@ -772,14 +784,3 @@ Bug reports, feature suggestions, contributions and GitHub stars are also apprec
 Copyright © 2026 minimicro34.
 
 This project is licensed under the [GNU General Public License v3.0 or later](LICENSE).
-
-
-### Bundled card regression checks
-
-The SPC FlexC Lovelace card is bundled with this integration, not installed as a separate HACS dashboard repository. Its canonical JavaScript sources live in `frontend/src/`, and the generated resource is `custom_components/spc_flexc/www/ha-spc-flexc-card.js`.
-
-The card version has one editable source: `frontend/package.json`. Run `cd frontend && npm run build` when changing the version or card sources; the build updates `package-lock.json` and generates the bundled JavaScript. The integration reads the version embedded in that JavaScript for its Lovelace cache-busting URL. Commit both the source changes and generated artifacts; CI checks consistency rather than rebuilding them.
-
-To validate the bundled card, use `make card-test` (Node.js regression tests) and `cd frontend && npm ci && npm run check` (JavaScript syntax and generated bundle consistency). `make check` includes the card regression tests alongside Python checks; CI also runs the frontend bundle check and `make coverage`.
-
-Diagnostic FlexC event classifications are historical observations, not persistent alarm states. The optional last-event diagnostic sensor may expose `alarm_type` and `alarm_transition` for validated keypad and user alarm events; these fields must not be interpreted as proof that an alarm is still active.
