@@ -45,17 +45,14 @@ SpcFlexCCard.prototype._xBusModelLabel = function (model) {
   const value = String(model || "").trim();
   if (!value) return null;
 
-  const language = String(this._hass?.locale?.language || navigator.language || "en")
-    .toLowerCase();
-  if (!language.startsWith("fr")) return value;
-
-  return {
-    "SPC Keypad": "Clavier SPC",
-    "SPC Comfort Keypad": "Clavier confort SPC",
-    SPCE650: "Transpondeur E/S SPCE650",
-    SPCE450: "Transpondeur de sorties SPCE450",
-    SPCA210: "Transpondeur de porte SPCA210",
-  }[value] || value;
+  const key = {
+    "SPC Keypad": "xbus.model.keypad",
+    "SPC Comfort Keypad": "xbus.model.comfort_keypad",
+    SPCE650: "xbus.model.spce650",
+    SPCE450: "xbus.model.spce450",
+    SPCA210: "xbus.model.spca210",
+  }[value];
+  return key ? this._t(key, {}, value) : value;
 };
 
 SpcFlexCCard.prototype._getXBusDevices = function () {
