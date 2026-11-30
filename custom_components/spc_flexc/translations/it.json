@@ -151,13 +151,13 @@
       "message": "Sono presenti più centrali SPC FlexC; sceglierne una con config_entry_id."
     },
     "log_needs_id": {
-      "message": "Il registro {log} richiede un id (numero di porta, zona o ATS)."
+      "message": "Lo storico {log} richiede un id (numero di porta, zona o ATS)."
     },
     "log_read_failed": {
-      "message": "Impossibile leggere il registro {log}: {error}"
+      "message": "Impossibile leggere lo storico {log}: {error}"
     },
     "log_read_busy": {
-      "message": "È in corso la lettura di un altro registro da questa centrale. Riprovare al termine."
+      "message": "È in corso la lettura di un altro storico da questa centrale. Riprovare al termine."
     },
     "log_not_permitted": {
       "message": "La centrale non consente la lettura dello storico {log}: CMD_{command} non è selezionato nel profilo comandi dell'ATS."
@@ -194,14 +194,14 @@
   "services": {
     "get_log": {
       "name": "Leggi storico della centrale",
-      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre l'intero storico; il limite accorcia solo il risultato.",
+      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo; il limite riduce soltanto il numero di voci restituite.",
       "fields": {
         "config_entry_id": {
           "name": "Centrale",
           "description": "Centrale SPC FlexC. Necessaria solo se ce ne sono più di una."
         },
         "log": {
-          "name": "Registro",
+          "name": "Storico",
           "description": "Quale storico leggere."
         },
         "id": {
