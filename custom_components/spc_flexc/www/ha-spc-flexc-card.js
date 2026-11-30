@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.1.1";
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -3901,7 +3901,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)}</div>
+        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           ${inhibited ? `<span class="zone-operating-badge zone-inhibited">${this._t("zone.inhibited")}</span>` : ""}
@@ -3964,7 +3964,7 @@ SpcFlexCCard.prototype._renderDoors = function () {
         <div class="door-card">
           <div class="door-header">
             <div>
-              <div class="door-title">${this._escapeHtml(door.name)}</div>
+              <div class="door-title">${this._escapeHtml(door.name)} ${this._logShortcut("access", door.id)}</div>
               <div class="door-areas">${this._escapeHtml(this._doorAreasLabel(door))}</div>
             </div>
             <ha-icon class="door-icon" icon="mdi:door"></ha-icon>
@@ -4064,6 +4064,7 @@ SpcFlexCCard.prototype._renderTabs = function () {
   const scopePending = !this._panelEntityIds();
   if (this._activeTab === "outputs" && !hasOutputs && !scopePending) this._activeTab = "system";
 
+  if (this._activeTab === "logs" && !this._hass?.user?.is_admin) this._activeTab = "system";
   const tabs = [
     ["system", this._t("tab.general")],
     ["areas", this._t("tab.areas")],
@@ -4071,6 +4072,7 @@ SpcFlexCCard.prototype._renderTabs = function () {
     ...(hasDoors ? [["doors", this._t("tab.doors")]] : []),
     ...(hasOutputs || (scopePending && this._activeTab === "outputs") ? [["outputs", this._t("tab.outputs")]] : []),
     ["technical", this._t("tab.system")],
+    ...(this._hass?.user?.is_admin ? [["logs", this._t("logs.tab")]] : []),
   ];
 
   return `<div class="tabs">${tabs.map(([id, label]) => `
@@ -4088,6 +4090,7 @@ SpcFlexCCard.prototype._renderActiveView = function () {
     case "outputs": return !this._panelEntityIds()
       ? `<div class="empty-state"><ha-icon icon="mdi:progress-clock"></ha-icon><div>${this._t("zone.loading", {}, "Chargement des entités SPC…")}</div></div>`
       : this._renderOutputs();
+    case "logs": return this._hass?.user?.is_admin ? this._renderLogs() : this._renderSystem();
     case "technical": return this._renderTechnicalSystem();
     case "system":
     default: return this._renderSystem();
@@ -4291,7 +4294,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)}</div>
+        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           <span class="zone-operating-badge zone-isolated">${this._t("state.isolated")}</span>
@@ -4721,6 +4724,48 @@ SpcFlexCCard.prototype._render = function () {
 
 const SPC_FLEXC_CARD_TRANSLATIONS = {
   fr: {
+    "logs.tab": "Journaux",
+    "logs.system": "Journal système",
+    "logs.zone": "Journal de zone",
+    "logs.wireless": "Journal radio",
+    "logs.access": "Journal des accès",
+    "logs.ats": "Événements ATS",
+    "logs.ats_network": "Réseau ATS",
+    "logs.atp": "Journal ATP",
+    "logs.atp_network": "Réseau ATP",
+    "logs.kind": "Journal",
+    "logs.door": "Porte",
+    "logs.ats_select": "ATS",
+    "logs.atp_select": "ATP",
+    "logs.limit": "Limite",
+    "logs.refresh": "Actualiser",
+    "logs.read": "Lire le journal",
+    "logs.limit_hint": "La centrale transmet toujours le journal complet ; la limite réduit seulement le résultat.",
+    "logs.none": "Aucun équipement disponible pour ce journal.",
+    "logs.busy": "Lecture en cours…",
+    "logs.failed": "Échec de lecture",
+    "logs.invalid": "Réponse du journal invalide.",
+    "logs.count": "{count} entrées sur {total}",
+    "logs.last": "Dernière lecture",
+    "logs.empty": "Journal vide.",
+    "logs.idle": "Sélectionnez un journal et lancez la lecture.",
+    "logs.scope": "Identification de la centrale indisponible.",
+    "logs.resistance_hint": "Résistance estimée : valeur brute × 100 Ω (SPC4300 3.16.1).",
+    "logs.closed": "Fermée",
+    "logs.open": "Ouverte",
+    "logs.input": "Entrée",
+    "logs.record": "Entrée de journal",
+    "logs.area_name": "Secteur",
+    "logs.zone_name": "Zone",
+    "logs.door_name": "Porte",
+    "logs.user_name": "Utilisateur",
+    "logs.radio_id": "ID radio",
+    "logs.status": "État",
+    "logs.battery": "Batterie",
+    "logs.signal": "Signal",
+    "logs.receiver_id": "Récepteur",
+    "logs.previous": "Précédent",
+    "logs.next": "Suivant",
     "panel_status.mains_fault": "Défaut secteur",
     "panel_status.battery_fault": "Défaut batterie",
     "panel_status.psu_fault": "Défaut alimentation",
@@ -4921,6 +4966,48 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Les secteurs sont récupérés depuis l'entité d'alarme. Les détecteurs SPC sont découverts automatiquement parmi les binary_sensor possédant les attributs zone_id, area_id et spc_zone_type. Les diagnostics et informations techniques sont rattachés à la même intégration via les registres Home Assistant quand ceux-ci sont disponibles.",
   },
   en: {
+    "logs.tab": "Logs",
+    "logs.system": "System log",
+    "logs.zone": "Zone log",
+    "logs.wireless": "Wireless log",
+    "logs.access": "Access log",
+    "logs.ats": "ATS events",
+    "logs.ats_network": "ATS network",
+    "logs.atp": "ATP log",
+    "logs.atp_network": "ATP network",
+    "logs.kind": "Log",
+    "logs.door": "Door",
+    "logs.ats_select": "ATS",
+    "logs.atp_select": "ATP",
+    "logs.limit": "Limit",
+    "logs.refresh": "Refresh",
+    "logs.read": "Read log",
+    "logs.limit_hint": "The panel always sends the full log; the limit only reduces the result.",
+    "logs.none": "No equipment available for this log.",
+    "logs.busy": "Reading log…",
+    "logs.failed": "Read failed",
+    "logs.invalid": "Invalid log response.",
+    "logs.count": "{count} of {total} entries",
+    "logs.last": "Last read",
+    "logs.empty": "Empty log.",
+    "logs.idle": "Select a log and start reading.",
+    "logs.scope": "Panel identification unavailable.",
+    "logs.resistance_hint": "Estimated resistance: raw value × 100 Ω (SPC4300 3.16.1).",
+    "logs.closed": "Closed",
+    "logs.open": "Open",
+    "logs.input": "Input",
+    "logs.record": "Log entry",
+    "logs.area_name": "Area",
+    "logs.zone_name": "Zone",
+    "logs.door_name": "Door",
+    "logs.user_name": "User",
+    "logs.radio_id": "Radio ID",
+    "logs.status": "Status",
+    "logs.battery": "Battery",
+    "logs.signal": "Signal",
+    "logs.receiver_id": "Receiver",
+    "logs.previous": "Previous",
+    "logs.next": "Next",
     "panel_status.mains_fault": "Mains fault",
     "panel_status.battery_fault": "Battery fault",
     "panel_status.psu_fault": "PSU fault",
@@ -5607,6 +5694,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
             return `
               <div class="ats-card">
                 <div class="ats-title">${this._escapeHtml(atsLabel)}</div>
+                ${ats.ungrouped ? "" : `<div>${this._logShortcut("ats", ats.id)} ${this._logShortcut("ats_network", ats.id)}</div>`}
                 ${ats.atps.length
                   ? `<div class="atp-list">
                       ${ats.atps
@@ -5629,6 +5717,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
                                   : ""}
                               </summary>
                               <div class="atp-card-body">
+                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.id)} ${this._logShortcut("atp_network", ats.id, atp.id)}</div>`}
                                 ${stateInfo
                                   ? this._technicalLine(
                                       this._t("system.state"),
@@ -6067,6 +6156,250 @@ SpcFlexCCard.prototype._styles = function () {
       .system-detail-card[open] > summary::before { transform:rotate(90deg); }
       .system-detail-body { padding-top:10px; }
     </style>`;
+};
+
+/* Read-only, on-demand panel journals. No persistent log storage. */
+const SPC_LOG_KINDS = ["system", "zone", "wireless", "access", "ats", "ats_network", "atp", "atp_network"];
+const SPC_LOG_LIMITS = [10, 50, 100, 250];
+const SPC_LOG_PAGE_SIZE = 25;
+const SPC_LOG_CACHE_SIZE = 12;
+const spcLogBaseRender = SpcFlexCCard.prototype._render;
+const spcLogBaseStyles = SpcFlexCCard.prototype._styles;
+const spcLogBaseSetConfig = SpcFlexCCard.prototype.setConfig;
+const spcLogBaseHass = Object.getOwnPropertyDescriptor(SpcFlexCCard.prototype, "hass");
+const spcLogBusy = new Set();
+const spcLogBaseDisconnect = SpcFlexCCard.prototype.disconnectedCallback;
+
+SpcFlexCCard.prototype.disconnectedCallback = function () {
+  if (this._logTimer != null) window.clearInterval(this._logTimer);
+  this._logTimer = null;
+  this._resetLogs();
+  spcLogBaseDisconnect.call(this);
+};
+
+function spcLogResistance(raw, locale) {
+  // SPC4300 3.16.1: 46/93 correspond to approximately 4.6/9.3 kΩ.
+  // Keep the original value visible; other firmware has not been verified.
+  if (!Number.isInteger(raw) || raw < 0) return "—";
+  const ohms = raw * 100;
+  const kilo = ohms >= 1000;
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(kilo ? ohms / 1000 : ohms) + (kilo ? " kΩ" : " Ω");
+}
+
+function spcLogDate(value, locale, timeZone) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "short", timeStyle: "medium", ...(timeZone ? { timeZone } : {}),
+  }).format(date);
+}
+
+SpcFlexCCard.prototype._logScope = function () {
+  if (!this._hass?.user?.is_admin || !this._panelEntityIds()) return null;
+  if (this._diagnosticScopeForEntity !== this._config?.entity) return null;
+  return this._diagnosticScope?.selected?.config_entry_id || null;
+};
+
+SpcFlexCCard.prototype._resetLogs = function () {
+  this._logState = null;
+};
+
+SpcFlexCCard.prototype.setConfig = function (config) {
+  if (this._config?.entity !== config.entity) this._resetLogs();
+  spcLogBaseSetConfig.call(this, config);
+};
+
+Object.defineProperty(SpcFlexCCard.prototype, "hass", {
+  ...spcLogBaseHass,
+  set(hass) {
+    if (this._hass?.user?.id !== hass?.user?.id || !hass?.user?.is_admin) this._resetLogs();
+    spcLogBaseHass.set.call(this, hass);
+  },
+});
+
+SpcFlexCCard.prototype._logs = function () {
+  const scope = this._logScope();
+  const user = this._hass?.user?.id;
+  if (!scope || !user) return null;
+  if (this._logState?.scope !== scope || this._logState?.user !== user) {
+    this._logState = { scope, user, kind: "system", id: null, atp: null, limit: 100, page: 0, cache: new Map(), pending: null, errors: new Map(), expanded: new Set() };
+  }
+  return this._logState;
+};
+
+SpcFlexCCard.prototype._logOptions = function (kind, id) {
+  const normalize = (items, max = 999) => items.filter((item) => Number.isInteger(Number(item.id)) && Number(item.id) >= 1 && Number(item.id) <= max)
+    .map((item) => ({ id: Number(item.id), name: item.name || String(item.id) }));
+  if (kind === "zone") return normalize(this._getZones().map((zone) => ({ id: zone.zoneId, name: zone.name })));
+  if (kind === "access") return normalize(this._getDoors());
+  const ats = this._getFlexcCommunication().filter((item) => !item.ungrouped);
+  if (kind === "paths") return normalize(ats.find((item) => Number(item.id) === Number(id))?.atps || [], 16);
+  if (kind.startsWith("ats") || kind.startsWith("atp")) return normalize(ats);
+  return [];
+};
+
+SpcFlexCCard.prototype._logSelection = function (state) {
+  const needsId = !["system", "wireless"].includes(state.kind);
+  const needsAtp = state.kind.startsWith("atp");
+  const options = this._logOptions(state.kind);
+  if (!options.some((item) => item.id === state.id)) state.id = options[0]?.id ?? null;
+  const paths = needsAtp ? this._logOptions("paths", state.id) : [];
+  if (!paths.some((item) => item.id === state.atp)) state.atp = paths[0]?.id ?? null;
+  const valid = (!needsId || state.id !== null) && (!needsAtp || state.atp !== null);
+  const key = JSON.stringify([state.kind, state.id, state.atp, state.limit]);
+  return { needsId, needsAtp, options, paths, valid, key };
+};
+
+SpcFlexCCard.prototype._readPanelLog = async function () {
+  const state = this._logs();
+  if (!state || state.pending || spcLogBusy.has(state.scope)) return;
+  const selected = this._logSelection(state);
+  if (!selected.valid) return;
+  const { key } = selected;
+  const data = { config_entry_id: state.scope, log: state.kind, limit: state.limit };
+  if (selected.needsId) data.id = state.id;
+  if (selected.needsAtp) data.atp = state.atp;
+  state.pending = { key, started: Date.now() };
+  state.errors.delete(key);
+  spcLogBusy.add(state.scope);
+  this._render();
+  try {
+    const result = await this._hass.callWS({
+      type: "call_service", domain: "spc_flexc", service: "get_log",
+      service_data: data, return_response: true,
+    });
+    if (this._logState !== state || this._logScope() !== state.scope || this._hass?.user?.id !== state.user) return;
+    const response = result?.response;
+    if (response?.log !== data.log || !Array.isArray(response.entries) || !Number.isInteger(response.total)) {
+      throw new Error(this._t("logs.invalid"));
+    }
+    state.cache.delete(key);
+    state.cache.set(key, { response, readAt: new Date().toISOString() });
+    while (state.cache.size > SPC_LOG_CACHE_SIZE) state.cache.delete(state.cache.keys().next().value);
+    if (this._logSelection(state).key === key) { state.page = 0; state.expanded.clear(); }
+  } catch (error) {
+    if (this._logState === state && this._logScope() === state.scope) {
+      state.errors.clear();
+      state.errors.set(key, String(error?.message || error));
+    }
+  } finally {
+    state.pending = null;
+    spcLogBusy.delete(state.scope);
+    this._render();
+  }
+};
+
+SpcFlexCCard.prototype._logShortcut = function (kind, id, atp = null) {
+  if (!this._logScope()) return "";
+  const state = this._logs();
+  const disabled = !state || state.pending || spcLogBusy.has(state.scope);
+  if (!Number.isInteger(Number(id)) || Number(id) < 1 || Number(id) > 999) return "";
+  if (kind.startsWith("atp") && (!Number.isInteger(Number(atp)) || Number(atp) < 1 || Number(atp) > 16)) return "";
+  const label = this._escapeHtml(this._t("logs." + kind));
+  return `<button type="button" class="spc-log-button" data-spc-log-kind="${kind}" data-spc-log-id="${Number(id)}" data-spc-log-atp="${atp == null ? "" : Number(atp)}" ${disabled ? "disabled" : ""} title="${label}">${label}</button>`;
+};
+
+SpcFlexCCard.prototype._renderLogs = function () {
+  const state = this._logs();
+  const esc = (value) => this._escapeHtml(value);
+  const t = (key, vars) => esc(this._t("logs." + key, vars));
+  if (!state) return `<div class="empty-state">${t("scope")}</div>`;
+  const selection = this._logSelection(state);
+  const cached = state.cache.get(selection.key);
+  const busy = state.pending || spcLogBusy.has(state.scope);
+  const option = (value, label, selected) => `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
+  const select = (field, label, options) => `<label>${t(label)}<select data-spc-log-select="${field}">${options}</select></label>`;
+  const equipment = (items, current) => items.map((item) => option(item.id, item.id + " — " + item.name, item.id === current)).join("");
+  const date = (value) => spcLogDate(value, this._locale(), this._hass?.config?.time_zone);
+  const rows = cached?.response.entries || [];
+  const pageCount = Math.max(1, Math.ceil(rows.length / SPC_LOG_PAGE_SIZE));
+  state.page = Math.min(state.page, pageCount - 1);
+  const start = state.page * SPC_LOG_PAGE_SIZE;
+  const entries = rows.slice(start, start + SPC_LOG_PAGE_SIZE).map((entry, index) => {
+    const rowIndex = start + index;
+    const expanded = state.expanded.has(rowIndex);
+    const text = entry.text || (state.kind === "zone" ? (entry.input === 0 ? this._t("logs.closed") : entry.input === 1 ? this._t("logs.open") : this._t("logs.input") + ": " + (entry.input ?? "—")) : entry.event_id != null ? "Event ID " + entry.event_id : entry.type_name || (entry.message_id != null ? "MSG " + entry.message_id : this._t("logs.record")));
+    const meta = ["area_name", "zone_name", "door_name", "user_name", "radio_id", "status", "battery", "signal", "receiver_id"].filter((key) => entry[key] != null).map((key) => t(key) + ": " + esc(entry[key])).join(" · ");
+    const resistance = state.kind === "zone" ? `<strong>${esc(spcLogResistance(entry.resistance, this._locale()))}</strong>` : "";
+    const status = state.kind === "ats_network" ? ({3:"danger",4:"ok"}[entry.message_id] || "") : state.kind === "atp_network" ? ({1:"danger",2:"ok"}[entry.message_id] || "") : "";
+    return `<div class="spc-log-record"><button type="button" data-spc-log-row="${rowIndex}" class="spc-log-record-head" aria-expanded="${expanded}"><span><small>${esc(date(entry.time))}</small><span class="${status}">${esc(text)}</span>${meta ? "<small>" + meta + "</small>" : ""}</span>${resistance}<ha-icon icon="mdi:chevron-${expanded ? "up" : "down"}"></ha-icon></button>${expanded ? `<dl>${Object.entries(entry).filter(([key]) => key !== "text").map(([key,value]) => `<dt>${esc(key)}</dt><dd>${esc(value ?? "—")}</dd>`).join("")}</dl>` : ""}</div>`;
+  }).join("");
+  return `<div class="spc-logs">
+    <div class="spc-log-controls">
+      ${select("kind", "kind", SPC_LOG_KINDS.map((kind) => option(kind, this._t("logs." + kind), state.kind === kind)).join(""))}
+      ${selection.needsId ? select("id", state.kind === "zone" ? "zone" : state.kind === "access" ? "door" : "ats_select", equipment(selection.options, state.id)) : ""}
+      ${selection.needsAtp ? select("atp", "atp_select", equipment(selection.paths, state.atp)) : ""}
+      ${select("limit", "limit", SPC_LOG_LIMITS.map((limit) => option(limit, limit, state.limit === limit)).join(""))}
+      <button type="button" class="spc-log-button" data-spc-log-read ${busy || !selection.valid ? "disabled" : ""}>${t(cached ? "refresh" : "read")}</button>
+    </div>
+    <small>${t("limit_hint")}</small>
+    ${!selection.valid ? `<p>${t("none")}</p>` : ""}
+    ${busy ? `<div role="status" class="spc-log-progress"><span class="spc-log-spinner"></span>${t("busy")} ${state.pending ? `<span data-spc-log-elapsed>${Math.floor((Date.now() - state.pending.started)/1000)} s</span>` : ""}</div>` : ""}
+    ${state.errors.has(selection.key) ? `<p role="alert" class="danger">${t("failed")}: ${esc(state.errors.get(selection.key))}</p>` : ""}
+    ${cached ? `<small>${t("count", {count: rows.length, total: cached.response.total})} · ${t("last")}: ${esc(date(cached.readAt))}</small>${state.kind === "zone" ? `<small>${t("resistance_hint")}</small>` : ""}${rows.length ? entries : `<p>${t("empty")}</p>`}${pageCount > 1 ? `<div class="spc-log-pagination"><button type="button" class="spc-log-button" data-spc-log-page="-1" ${state.page === 0 ? "disabled" : ""}>${t("previous")}</button><span>${state.page+1} / ${pageCount}</span><button type="button" class="spc-log-button" data-spc-log-page="1" ${state.page+1 === pageCount ? "disabled" : ""}>${t("next")}</button></div>` : ""}` : `<p>${t("idle")}</p>`}
+  </div>`;
+};
+
+SpcFlexCCard.prototype._styles = function () {
+  return spcLogBaseStyles.call(this) + `<style>
+    .spc-logs,.spc-log-record-head>span {display:grid;gap:8px;min-width:0}
+    .spc-log-controls {display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+    .spc-log-controls label {display:grid;gap:4px;flex:1 1 130px;min-width:0}
+    .spc-log-controls select,.spc-log-button {font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px;max-width:100%}
+    .spc-log-button {cursor:pointer;font-size:12px}
+    .spc-log-button:disabled {opacity:.5;cursor:default}
+    .spc-log-record {border:1px solid var(--divider-color);border-radius:8px;overflow:hidden}
+    .spc-log-record-head {display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;color:inherit;padding:10px;font:inherit;cursor:pointer}
+    .spc-log-record-head>span {flex:1;overflow-wrap:anywhere;gap:3px}
+    .spc-log-record small,.spc-logs>small {color:var(--secondary-text-color)}
+    .spc-log-record dl {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px;padding:0 10px 10px;margin:0;font-size:12px;overflow-wrap:anywhere}
+    .spc-log-record dd {margin:0}
+    .spc-log-pagination,.spc-log-progress {display:flex;gap:8px;align-items:center;justify-content:center}
+    .spc-log-spinner {width:16px;height:16px;border:2px solid var(--divider-color);border-top-color:var(--primary-color);border-radius:50%;animation:spc-log-spin 1s linear infinite}
+    @keyframes spc-log-spin {to {transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){.spc-log-spinner{animation:none}}
+  </style>`;
+};
+
+SpcFlexCCard.prototype._render = function () {
+  const focused = this.querySelector("[data-spc-log-select]:focus")?.dataset.spcLogSelect;
+  spcLogBaseRender.call(this);
+  const state = this._logs();
+  if (this._logTimer != null) window.clearInterval(this._logTimer);
+  this._logTimer = null;
+  if (!state) return;
+  if (this.querySelector("[data-spc-log-elapsed]")) {
+    this._logTimer = window.setInterval(() => {
+      const elapsed = this.querySelector("[data-spc-log-elapsed]");
+      if (elapsed && state.pending) elapsed.textContent = Math.floor((Date.now() - state.pending.started) / 1000) + " s";
+    }, 1000);
+  }
+  this.querySelectorAll("[data-spc-log-select]").forEach((node) => {
+    node.addEventListener("change", () => {
+      const field = node.dataset.spcLogSelect;
+      if (field === "kind") {state.kind = node.value; state.id = null; state.atp = null;}
+      else {state[field] = Number(node.value); if (field === "id") state.atp = null;}
+      state.page = 0; state.expanded.clear(); this._render();
+    });
+    if (node.dataset.spcLogSelect === focused) node.focus({preventScroll:true});
+  });
+  this.querySelector("[data-spc-log-read]")?.addEventListener("click", () => this._readPanelLog());
+  this.querySelectorAll("[data-spc-log-page]").forEach((node) => node.addEventListener("click", () => {
+    state.page += Number(node.dataset.spcLogPage); this._render();
+  }));
+  this.querySelectorAll("[data-spc-log-row]").forEach((node) => node.addEventListener("click", () => {
+    const index = Number(node.dataset.spcLogRow);
+    if (state.expanded.has(index)) state.expanded.delete(index); else state.expanded.add(index);
+    this._render();
+  }));
+  this.querySelectorAll("[data-spc-log-kind]").forEach((node) => node.addEventListener("click", () => {
+    if (state.pending || spcLogBusy.has(state.scope)) return;
+    state.kind = node.dataset.spcLogKind; state.id = Number(node.dataset.spcLogId);
+    state.atp = node.dataset.spcLogAtp ? Number(node.dataset.spcLogAtp) : null;
+    state.page = 0; state.expanded.clear(); this._activeTab = "logs";
+    this._readPanelLog(); this._render();
+  }));
 };
 
 /* SPC FlexC Card render scheduler. */
