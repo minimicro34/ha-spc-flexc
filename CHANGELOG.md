@@ -6,6 +6,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.1] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.1`
+- SPC FlexC Card: `1.1.0`
+
 ### Added
 
 - Event descriptions for all 608 events in the panel's own complete event table (SPC4300, firmware 3.14.1), with SIA/CID codes, in `flexc/event_table.py` and `docs/EVENT_TABLE.md`. Existing descriptions are kept; events without one get the panel's English name ([#9](https://github.com/minimicro34/ha-spc-flexc/issues/9), [#26](https://github.com/minimicro34/ha-spc-flexc/pull/26)).
@@ -18,6 +25,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Removed 25 redundant description overrides: 489 original panel descriptions and 119 customized English descriptions remain, preserving existing display labels.
 - Preserved compatibility with existing event description lookups while removing duplicated catalogue logic from `sensor.py`.
 - Improved Italian translations following a native speaker review ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)).
+- Clarified in all four integration languages that the log limit reduces only the number of returned entries, not the amount of data sent by the panel.
 
 ### Fixed
 
