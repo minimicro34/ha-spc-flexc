@@ -556,6 +556,10 @@ X-BUS control is not exposed unless the corresponding write semantics have been 
 
 ## Panel logs
 
+The bundled SPC FlexC Card has an administrator-only **Logs** tab (French/English). Select a log and, where required, an individual discovered zone, door, ATS or ATP, then read or refresh it explicitly. Shortcuts on equipment views open the matching journal and start a read. Opening the dashboard or tab, changing a selection and paginating never request a log. The card sends the selected configuration entry ID, keeps up to twelve results in memory per card (keyed by journal, equipment and requested limit), and displays 25 entries per page. Log content is not persisted in browser storage or Home Assistant entities. Cached results are cleared on panel/user changes or card disconnection. The backend still enforces administrator access and one simultaneous read per panel; regular polling can wait while a log is being transferred.
+
+Panel text is displayed as received, independently of the card language. The card formats timestamps in Home Assistant's configured time zone with seconds. For zone logs, the displayed resistance is an estimate based on raw value × 100 Ω (corroborated by the 4.7 kΩ / 4.7 kΩ termination and web diagnostics of an SPC4300 running 3.16.1); the raw value remains in the details. This scale has not been independently confirmed on other firmware or panel models. No resistance alarm thresholds are inferred.
+
 The `spc_flexc.get_log` action reads one of the panel's own logs and returns its entries, newest first. It only reads, and only Home Assistant administrators can use it, because the logs show who came and went and when.
 
 What is returned:
