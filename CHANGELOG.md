@@ -6,6 +6,34 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.4] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.4`
+- SPC FlexC Card: `1.1.2`
+
+### Fixed
+
+- Preserve the connected journal DOM during routine Home Assistant updates, so native selectors and loading animations are not reset. Keep the existing tab, scroll and layout protections for other views and continue updating the intrusion banner.
+- Keep the elapsed timer tied to the original request start, and retain scoped journal results and in-flight reads across card recreation in the same loaded page. Clear caches on user or permission changes; no persistent journal storage.
+
+### Changed
+
+- Display the completed read duration, remove redundant raw timestamps and chevrons without additional details, and use the Home Assistant primary color for the read/refresh button.
+
+### Tests
+
+- Added regression tests for journal DOM identity, continued banner updates, unchanged rendering of other tabs, timer stability, cache survival and isolation, and non-redundant record details.
+
+### Validation
+
+- Beta 3 hardware test: system journal returned 100 of 1,000 records in approximately 30 seconds, with native French text and localized timestamps. The selector and cache regressions motivated this beta; browser and hardware retesting remain necessary.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.3...v1.1.11-beta.4
+
+---
+
 ## [1.1.11-beta.3] - 2026-11-30
 
 ### Version

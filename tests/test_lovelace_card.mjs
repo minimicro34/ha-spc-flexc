@@ -42,7 +42,7 @@ test("bundled card does not depend on standalone HACS resource", () => {
   assert.match(registration, /Migrated standalone SPC FlexC Card Lovelace resource/);
 });
 
-function cardClass() {
+function cardClass(overrides = {}) {
   const registered = new Map();
   class MockElement {
     constructor() { this.innerHTML = ""; this.style = { minHeight: "" }; }
@@ -85,10 +85,12 @@ function cardClass() {
     Promise,
     setTimeout() { return 0; },
     clearTimeout() {},
+    ...overrides,
   };
   runInNewContext(frontend, context);
   const Card = registered.get("spc-flexc-card");
   assert.ok(Card, "bundled card must register its custom element");
+  Card.testRender = runInNewContext("spcFlexCImmediateRender", context);
   return Card;
 }
 
@@ -270,8 +272,7 @@ test("system health includes active snapshot faults without duplicating event fa
   assert.equal(card._getSystemDiagnostics().faults.length, 2);
 });
 
-function journalCard() {
-  const Card = cardClass();
+function journalCard(Card = cardClass()) {
   const card = new Card();
   card._config = { entity: "alarm_control_panel.spc" };
   card._hass = { user: { id: "admin", is_admin: true }, locale: { language: "fr" }, config: { time_zone: "Europe/Paris" } };
@@ -360,7 +361,7 @@ test("zone journal formats resistance, seconds and escapes panel text", async ()
   assert.doesNotMatch(card._renderLogs(), /4,6 kΩ/);
 });
 
-test("journal response is discarded after panel or user changes", async () => {
+test("journal response is discarded after user changes", async () => {
   const card = journalCard();
   let resolve;
   card._hass.callWS = () => new Promise((done) => { resolve = done; });
@@ -372,4 +373,128 @@ test("journal response is discarded after panel or user changes", async () => {
   await pending;
   assert.equal(old.cache.size, 0);
   assert.equal(next.cache.size, 0);
+});
+
+test("journal cache and pending read survive card recreation without rereading", async () => {
+  const Card = cardClass();
+  const first = journalCard(Card);
+  let resolve, calls = 0;
+  first._hass.callWS = () => { calls++; return new Promise(done => { resolve = done; }); };
+  const old = first._logs();
+  const pending = first._readPanelLog();
+  first._resetLogs();
+  first.isConnected = false;
+  const second = journalCard(Card);
+  assert.equal(second._logs(), old);
+  assert.ok(second._logs().pending);
+  await second._readPanelLog();
+  assert.equal(calls, 1);
+  resolve({ response: { log: "system", total: 1, entries: [{ time: "2026-11-30T13:06:38+01:00", text: "OK" }] } });
+  await pending;
+  assert.match(second._renderLogs(), /OK/);
+  assert.match(second._renderLogs(), /Durée/);
+  assert.doesNotMatch(second._renderLogs(), /data-spc-log-row/);
+  assert.equal(second._logs().pending, null);
+  const other = journalCard(Card);
+  other._diagnosticScope.selected.config_entry_id = "panel-two";
+  assert.equal(other._logs().cache.size, 0);
+  assert.equal(second._logs().cache.size, 1);
+  second._hass.user = { id: "admin", is_admin: false };
+  assert.equal(second._logs(), null);
+  assert.equal(old.cache.size, 0);
+});
+
+test("zone details retain raw resistance but omit redundant time", async () => {
+  const card = journalCard();
+  const state = card._logs();
+  state.kind = "zone";
+  card._hass.callWS = async () => ({ response: { log: "zone", total: 1, entries: [{ time: "2026-11-30T13:06:38+01:00", input: 1, resistance: 93 }] } });
+  await card._readPanelLog();
+  state.expanded.add(0);
+  const html = card._renderLogs();
+  assert.match(html, /<dt>resistance<\/dt><dd>93<\/dd>/);
+  assert.doesNotMatch(html, /<dt>time<\/dt>/);
+  assert.match(html, /spc-log-primary/);
+});
+
+test("journal elapsed timer uses the original start and does not restart on rerender", () => {
+  let intervalCalls = 0, cleared = 0, tick, now = 10000;
+  class Clock extends Date { static now() { return now; } }
+  const Card = cardClass({ Date: Clock, window: {
+    customCards: [], setInterval(fn) { tick = fn; return ++intervalCalls; },
+    clearInterval() { cleared++; },
+  } });
+  const card = journalCard(Card);
+  const state = card._logs();
+  state.pending = { started: 10000 };
+  const elapsed = { textContent: "" };
+  card.querySelector = selector => selector === "[data-spc-log-elapsed]" ? elapsed : null;
+  card._syncLogTimer();
+  now = 13700;
+  tick();
+  assert.equal(elapsed.textContent, "3 s");
+  card._syncLogTimer();
+  assert.equal(intervalCalls, 1);
+  now = 20000;
+  tick();
+  assert.equal(elapsed.textContent, "10 s");
+  state.pending = null;
+  card._syncLogTimer();
+  assert.equal(cleared, 1);
+});
+
+test("unchanged journal DOM stays connected while ordinary views still replace content", () => {
+  let nextCard, current, replacements = 0;
+  const makeCard = (tab, markup, bannerText) => {
+    const active = { dataset: { tab }, addEventListener() {} };
+    const tabs = { replaceWith(node) { current.tabs = node; } };
+    const content = {
+      innerHTML: markup,
+      replaceWith(node) { replacements++; current.content = node; },
+      before(node) { current.banner = node; },
+    };
+    const banner = { textContent: bannerText, replaceWith(node) { current.banner = node; }, remove() { current.banner = null; } };
+    const title = { textContent: "Panel" };
+    return {
+      content, banner, tabs, active,
+      querySelector(selector) {
+        return { ".content": this.content, ".tabs": this.tabs, ".spc-intrusion-banner": this.banner, ".title": title, "[data-tab].active": this.active }[selector] || null;
+      },
+      querySelectorAll(selector) { return selector === "[data-tab]" ? [this.active] : []; },
+    };
+  };
+  const Card = cardClass({ document: {
+    createElement() { return { set innerHTML(html) {}, content: { querySelector() { return nextCard; } } }; },
+  } });
+  const card = journalCard(Card);
+  card._getAlarmEntity = () => ({ attributes: {} });
+  card._styles = () => "";
+  card._renderTabs = () => "";
+  card._renderIntrusionBanner = () => "";
+  card._renderActiveView = () => "";
+  card._updateZoneOperatingSummaries = () => {};
+  card.querySelector = selector => selector === ":scope > ha-card" ? current : null;
+  card.replaceChildren = node => { current = node; };
+  card._logs();
+  card._activeTab = "logs";
+  nextCard = makeCard("logs", "<select>stable</select>", "clear");
+  Card.testRender.call(card);
+  const original = current.content;
+  nextCard = makeCard("logs", "<select>stable</select>", "alarm");
+  Card.testRender.call(card);
+  assert.equal(current.content, original);
+  assert.equal(current.banner.textContent, "alarm");
+  assert.equal(replacements, 0);
+  nextCard = makeCard("logs", "<select>changed</select>", "alarm");
+  Card.testRender.call(card);
+  assert.equal(replacements, 1);
+  assert.notEqual(current.content, original);
+  card._activeTab = "system";
+  nextCard = makeCard("system", "normal", "clear");
+  Card.testRender.call(card);
+  const normal = current.content;
+  nextCard = makeCard("system", "normal", "clear");
+  Card.testRender.call(card);
+  assert.notEqual(current.content, normal);
+  assert.equal(replacements, 2);
 });

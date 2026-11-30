@@ -3519,12 +3519,29 @@ class SpcFlexCCard extends HTMLElement {
       previousTabIds === nextTabIds &&
       previousActiveTab === nextActiveTab;
 
-    if (preserveTabs) {
+    // Keep an unchanged journal subtree connected even when another tab
+    // appears/disappears. Native select popups and CSS animations cannot
+    // survive detaching their DOM. All other views keep the existing renderer.
+    const preserveLogShell = previousCard &&
+      previousActiveTab === "logs" && nextActiveTab === "logs";
+    const nextContent = nextCard.querySelector(".content");
+    if (nextActiveTab === "logs" && nextContent) {
+      nextContent._spcLogMarkup = nextContent.innerHTML;
+      nextContent._spcLogState = this._logState;
+    }
+
+    if (preserveTabs || preserveLogShell) {
       // Keep the existing tab strip connected during routine state updates.
       // Firefox otherwise reactivates its overlay scrollbar on each DOM detach.
+      if (!preserveTabs) {
+        const oldTabs = previousCard.querySelector(".tabs");
+        const nextTabs = nextCard.querySelector(".tabs");
+        if (oldTabs && nextTabs) oldTabs.replaceWith(nextTabs);
+      }
       const oldContent = previousCard.querySelector(".content");
-      const nextContent = nextCard.querySelector(".content");
-      if (oldContent && nextContent) oldContent.replaceWith(nextContent);
+      const keepLogContent = preserveLogShell &&
+        this._preserveLogContent(oldContent, nextContent);
+      if (oldContent && nextContent && !keepLogContent) oldContent.replaceWith(nextContent);
 
       const oldBanner = previousCard.querySelector(".spc-intrusion-banner");
       const nextBanner = nextCard.querySelector(".spc-intrusion-banner");
