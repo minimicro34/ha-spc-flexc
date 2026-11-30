@@ -1273,3 +1273,40 @@ def test_auto_assigned_account_transition_on_first_poll_is_not_identity_warning(
     assert client._session_identity is not None
     assert client._session_identity[0] == 12345678
     assert "identity changed: field=spt_account" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("command", "expected_timeout"),
+    [
+        ("CMD_GET_ACCESS_LOG", 120.0),
+        ("CMD_GET_SYSTEM_LOG", 120.0),
+        ("CMD_GET_ZONE_LOG", 120.0),
+        ("CMD_GET_WIRELESS_LOG", 120.0),
+        ("CMD_GET_FLEXC_ATS_EVENT_LOG", 120.0),
+        ("CMD_GET_FLEXC_ATS_NETWORK_LOG", 120.0),
+        ("CMD_GET_FLEXC_ATP_LOG", 120.0),
+        ("CMD_GET_FLEXC_ATP_NETWORK_LOG", 120.0),
+        ("CMD_STATUS_PANEL", 15.0),
+    ],
+)
+@pytest.mark.asyncio
+async def test_command_reply_timeout_by_kind(
+    command: str, expected_timeout: float
+) -> None:
+    """Only log reads receive the extended reply deadline."""
+    client = _client()
+    client.async_ensure_connected = AsyncMock()
+    client._command_context = _message()
+    client._context_event.set()
+
+    async def send_reply(_wire: bytes) -> None:
+        assert client._pending_reply is not None
+        client._pending_reply.set_result("<REPLY/>")
+
+    client._send_wire = AsyncMock(side_effect=send_reply)
+    with patch(
+        "custom_components.spc_flexc.flexc.connection.asyncio.timeout",
+        wraps=asyncio.timeout,
+    ) as timeout:
+        assert await client.async_send_flexml(f"<{command}/>") == "<REPLY/>"
+    timeout.assert_called_once_with(expected_timeout)
