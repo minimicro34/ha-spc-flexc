@@ -28,11 +28,11 @@ function spcLogSyncUser(hass) {
   return user;
 }
 
-function spcLogNotify(card) {
+function spcLogNotify(card, scope) {
   for (const view of spcLogViews) {
-    if (view !== card) view._render();
+    if (view !== card && view._logScope() === scope) view._render();
   }
-  if (card.isConnected !== false) card._render();
+  if (card.isConnected !== false && card._logScope() === scope) card._render();
 }
 
 SpcFlexCCard.prototype.connectedCallback = function () {
@@ -155,7 +155,7 @@ SpcFlexCCard.prototype._readPanelLog = async function () {
   state.pending = { key, started: Date.now() };
   state.errors.delete(key);
   spcLogBusy.add(state.scope);
-  spcLogNotify(this);
+  spcLogNotify(this, state.scope);
   const started = state.pending.started;
   const stillAuthorized = () => spcLogUser === state.user && spcLogSessions.get(state.scope) === state;
   try {
@@ -180,7 +180,7 @@ SpcFlexCCard.prototype._readPanelLog = async function () {
   } finally {
     state.pending = null;
     spcLogBusy.delete(state.scope);
-    spcLogNotify(this);
+    spcLogNotify(this, state.scope);
   }
 };
 
