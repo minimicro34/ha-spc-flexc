@@ -38,6 +38,7 @@ class SpcFlexCCard extends HTMLElement {
       "doors",
       "outputs",
       "technical",
+      "logs",
     ];
 
     if (entityChanged || !validTabs.includes(this._activeTab)) {
@@ -200,6 +201,7 @@ class SpcFlexCCard extends HTMLElement {
         "doors",
         "outputs",
         "technical",
+        "logs",
       ].includes(value)
         ? value
         : null;
