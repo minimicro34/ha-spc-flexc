@@ -1370,7 +1370,7 @@ def test_ats_paths_keep_sequence_separate_from_global_id() -> None:
                 {"ATP_ID": "9", "ATP_SEQ_ID": "0"},
             ],
         },
-        UTC,
+        ZoneInfo("UTC"),
     )
     assert ats.atps[3].sequence_id == 1
     assert ats.atps[7].sequence_id == 2
