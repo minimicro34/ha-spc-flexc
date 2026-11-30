@@ -71,6 +71,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
             return `
               <div class="ats-card">
                 <div class="ats-title">${this._escapeHtml(atsLabel)}</div>
+                ${ats.ungrouped ? "" : `<div>${this._logShortcut("ats", ats.id)} ${this._logShortcut("ats_network", ats.id)}</div>`}
                 ${ats.atps.length
                   ? `<div class="atp-list">
                       ${ats.atps
@@ -93,6 +94,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
                                   : ""}
                               </summary>
                               <div class="atp-card-body">
+                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.id)} ${this._logShortcut("atp_network", ats.id, atp.id)}</div>`}
                                 ${stateInfo
                                   ? this._technicalLine(
                                       this._t("system.state"),
