@@ -240,6 +240,13 @@ jobs:
               )
           else:
               notes += "\n\n" + validation_section
+          # Restore native GitHub mentions for linked contributor profiles.
+          notes = re.sub(
+              r"\[@([A-Za-z0-9-]+)\]\(https://github\.com/\1/?\)",
+              r"@\1",
+              notes,
+              flags=re.IGNORECASE,
+          )
           notes = notes.strip() + f"\n\n---\n\n**Full Changelog:** {comparison_url}\n"
           Path("release-notes.md").write_text(notes, encoding="utf-8")
           PY
