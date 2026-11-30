@@ -6,6 +6,28 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.6] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.6`
+- SPC FlexC Card: `1.1.4`
+
+### Added
+
+- Italian and Swedish card translations, including the Logs tab, alarm controls, diagnostics, confirmations and editor. Select the language from Home Assistant's locale, or the browser language when unavailable, with English fallback.
+- Localize the existing known X-BUS model labels through the shared card dictionary. Preserve unknown model names and native panel journal text.
+
+### Tests
+
+- Added tests for translation key and placeholder parity across all four card languages, locale selection, browser fallback and known/unknown X-BUS labels.
+- Beta 5 hardware/UI validation on SPC4300 firmware 3.16.1, iPhone and Mac: all 13 targeted corrections confirmed, including ATS-local ATP selection, journal colors, singular counts, sub-second durations, empty access equipment handling, contextual shortcut navigation and retained results across Home Assistant navigation. A long-read anti-flicker regression test was not specifically repeated, and no physical access door was available.
+- Italian and Swedish wording is provisional pending native-speaker review.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.5...v1.1.11-beta.6
+
+---
+
 ## [1.1.11-beta.5] - 2026-11-30
 
 ### Version
