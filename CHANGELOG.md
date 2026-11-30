@@ -44,6 +44,8 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for contributing the complete panel event catalogue, validating door event descriptions on real hardware, implementing read-only panel log retrieval with privacy safeguards, hardware validation and regression tests, and contributing the Swedish translations ([#26](https://github.com/minimicro34/ha-spc-flexc/pull/26), [#25](https://github.com/minimicro34/ha-spc-flexc/pull/25), [#28](https://github.com/minimicro34/ha-spc-flexc/pull/28)).
 - Thanks to [@indigo2gm](https://github.com/indigo2gm) for reviewing and improving the Italian translations ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)).
 
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.10...v1.1.11-beta.1
+
 ---
 
 ## [1.1.10] - 2026-11-26
