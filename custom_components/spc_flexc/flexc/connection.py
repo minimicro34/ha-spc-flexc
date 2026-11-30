@@ -38,6 +38,7 @@ from .flexml import (
     parse_user_config_name,
     parse_zone_status,
 )
+from .logs import LOG_KINDS
 from .panel_status import PanelStatus, build_status_panel_command, parse_status_panel
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,6 +71,8 @@ MSG_ERROR = 0xFF
 
 CONNECT_TIMEOUT = 30.0
 COMMAND_TIMEOUT = 15.0
+LOG_COMMAND_TIMEOUT = 120.0
+LOG_COMMAND_NAMES = frozenset(f"CMD_{kind.command}" for kind in LOG_KINDS.values())
 FRAME_IDLE_TIMEOUT = 60.0
 MAX_FRAME_LENGTH = 65536
 # The SPC sends an application reply longer than this in several DATA
@@ -1265,6 +1268,11 @@ class FlexCClient:
                 session=self._session_generation,
                 started=loop.time(),
             )
+            reply_timeout = (
+                LOG_COMMAND_TIMEOUT
+                if trace.name in LOG_COMMAND_NAMES
+                else COMMAND_TIMEOUT
+            )
             self._active_trace = trace
             self._pending_reply = pending
             command_generation = self._session_generation
@@ -1285,7 +1293,7 @@ class FlexCClient:
                 trace.sent_at = loop.time()
                 trace.record("SENT", trace.sent_at)
 
-                async with asyncio.timeout(COMMAND_TIMEOUT):
+                async with asyncio.timeout(reply_timeout):
                     return await pending
 
             except TimeoutError as err:
@@ -1306,7 +1314,7 @@ class FlexCClient:
                     "FlexC command %s timed out after %.0fs; invalidating session "
                     "and waiting for a fresh handshake/POLL",
                     self._command_diagnostic_label(command),
-                    COMMAND_TIMEOUT,
+                    reply_timeout,
                 )
                 self.connected = False
                 self._connected_event.clear()
