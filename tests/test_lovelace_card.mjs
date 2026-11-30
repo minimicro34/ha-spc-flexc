@@ -589,3 +589,60 @@ test("native select is not forcibly refocused after replacement and layout is bo
   assert.match(source, /grid-template-columns:minmax\(0,1fr\)/);
   assert.match(source, /select \{width:100%;min-width:0;box-sizing:border-box/);
 });
+
+test("shortcut navigation skips stale scroll restoration but normal render preserves it", () => {
+  const frames = new Map();
+  let next = 0;
+  const Card = cardClass({ window: {
+    customCards: [],
+    requestAnimationFrame(fn) { frames.set(++next, fn); return next; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+  } });
+  const card = journalCard(Card);
+  card._getAlarmEntity = () => null;
+  card._updateZoneOperatingSummaries = () => {};
+  card._showCardVersion = () => {};
+  card._captureScrollPositions = () => [{ top: 100 }];
+  let restores = 0, reveals = 0;
+  card._restoreScrollPositions = () => { restores++; };
+  card._revealLogNavigation = () => { reveals++; };
+  card.getBoundingClientRect = () => ({ height: 300 });
+  const frame = () => {
+    const current = Array.from(frames.entries());
+    for (const [id, fn] of current) {
+      if (frames.delete(id)) fn();
+    }
+  };
+  card._activeTab = "technical";
+  Card.prototype._render.call(card);
+  frame();
+  assert.equal(restores, 1);
+  card._activeTab = "logs";
+  card._spcLogNavigateTop = true;
+  Card.prototype._render.call(card);
+  // A prior restoration can run before the queued new render; its offsets
+  // must never be applied after the navigation render.
+  frame();
+  assert.equal(reveals, 1);
+  const before = restores;
+  frame(); frame();
+  assert.equal(restores, before);
+  assert.equal(card.style.minHeight, "");
+  Card.prototype._render.call(card);
+  frame(); frame(); frame();
+  assert.ok(restores > before);
+});
+
+test("ATP selection uses backend sequence even if an earlier path is not visible", () => {
+  const card = journalCard();
+  card._getFlexcCommunication = () => [{ id: 1, name: "SPC Connect", atps: [
+    { id: 9, displayId: 1, sequenceId: 2, name: "4G" },
+    { id: 10, displayId: 2, name: "Unknown sequence" },
+  ] }];
+  const state = card._logs();
+  state.kind = "atp";
+  card._renderLogs();
+  assert.equal(state.atp, 2);
+  assert.match(card._renderLogs(), /2 — 4G/);
+  assert.doesNotMatch(card._renderLogs(), /Unknown sequence/);
+});
