@@ -95,6 +95,12 @@ class SpcAtpFaultSensor(CoordinatorEntity[SpcFlexCCoordinator], BinarySensorEnti
         return None if atp is None else atp.fault
 
     @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        ats = self.coordinator.data.ats.get(self.ats_id)
+        atp = ats.atps.get(self.atp_id) if ats else None
+        return {"atp_sequence_id": atp.sequence_id} if atp else {}
+
+    @property
     def available(self) -> bool:
         ats = self.coordinator.data.ats.get(self.ats_id)
         return ats is not None and self.atp_id in ats.atps
