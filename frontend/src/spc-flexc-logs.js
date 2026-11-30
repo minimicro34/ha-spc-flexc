@@ -8,6 +8,14 @@ const spcLogBaseStyles = SpcFlexCCard.prototype._styles;
 const spcLogBaseSetConfig = SpcFlexCCard.prototype.setConfig;
 const spcLogBaseHass = Object.getOwnPropertyDescriptor(SpcFlexCCard.prototype, "hass");
 const spcLogBusy = new Set();
+const spcLogBaseDisconnect = SpcFlexCCard.prototype.disconnectedCallback;
+
+SpcFlexCCard.prototype.disconnectedCallback = function () {
+  if (this._logTimer != null) window.clearInterval(this._logTimer);
+  this._logTimer = null;
+  this._resetLogs();
+  spcLogBaseDisconnect.call(this);
+};
 
 function spcLogResistance(raw, locale) {
   // SPC4300 3.16.1: 46/93 correspond to approximately 4.6/9.3 kΩ.
@@ -126,6 +134,8 @@ SpcFlexCCard.prototype._logShortcut = function (kind, id, atp = null) {
   if (!this._logScope()) return "";
   const state = this._logs();
   const disabled = !state || state.pending || spcLogBusy.has(state.scope);
+  if (!Number.isInteger(Number(id)) || Number(id) < 1 || Number(id) > 999) return "";
+  if (kind.startsWith("atp") && (!Number.isInteger(Number(atp)) || Number(atp) < 1 || Number(atp) > 16)) return "";
   const label = this._escapeHtml(this._t("logs." + kind));
   return `<button type="button" class="spc-log-button" data-spc-log-kind="${kind}" data-spc-log-id="${Number(id)}" data-spc-log-atp="${atp == null ? "" : Number(atp)}" ${disabled ? "disabled" : ""} title="${label}">${label}</button>`;
 };
@@ -196,7 +206,15 @@ SpcFlexCCard.prototype._render = function () {
   const focused = this.querySelector("[data-spc-log-select]:focus")?.dataset.spcLogSelect;
   spcLogBaseRender.call(this);
   const state = this._logs();
+  if (this._logTimer != null) window.clearInterval(this._logTimer);
+  this._logTimer = null;
   if (!state) return;
+  if (this.querySelector("[data-spc-log-elapsed]")) {
+    this._logTimer = window.setInterval(() => {
+      const elapsed = this.querySelector("[data-spc-log-elapsed]");
+      if (elapsed && state.pending) elapsed.textContent = Math.floor((Date.now() - state.pending.started) / 1000) + " s";
+    }, 1000);
+  }
   this.querySelectorAll("[data-spc-log-select]").forEach((node) => {
     node.addEventListener("change", () => {
       const field = node.dataset.spcLogSelect;
