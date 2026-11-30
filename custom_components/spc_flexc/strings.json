@@ -96,7 +96,7 @@
   "services": {
     "get_log": {
       "name": "Read panel log",
-      "description": "Reads a log from the SPC panel and returns its entries, newest first. Administrators only. Card data and undecoded panel fields are not returned; the panel's texts are returned as written. The panel always sends the whole log; the limit only shortens the result.",
+      "description": "Reads a log from the SPC panel and returns its entries, newest first. Administrators only. Card data and undecoded panel fields are not returned; the panel's texts are returned as written. The panel always sends the complete log; the limit only reduces the number of entries returned.",
       "fields": {
         "config_entry_id": {
           "name": "Panel",
