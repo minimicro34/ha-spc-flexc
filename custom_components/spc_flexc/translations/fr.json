@@ -158,7 +158,7 @@
   "services": {
     "get_log": {
       "name": "Lire un journal de la centrale",
-      "description": "Lit un journal de la centrale SPC et renvoie ses entrées, les plus récentes d'abord. Réservé aux administrateurs. Les données de carte et les champs non décodés de la centrale ne sont pas renvoyés ; les textes de la centrale sont renvoyés tels quels. La centrale envoie toujours le journal complet ; la limite ne fait que raccourcir le résultat.",
+      "description": "Lit un journal de la centrale SPC et renvoie ses entrées, les plus récentes d'abord. Réservé aux administrateurs. Les données de carte et les champs non décodés de la centrale ne sont pas renvoyés ; les textes de la centrale sont renvoyés tels quels. La centrale envoie toujours le journal complet ; la limite réduit uniquement le nombre d'entrées renvoyées.",
       "fields": {
         "config_entry_id": {
           "name": "Centrale",
