@@ -29,7 +29,6 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Every event in the table has a description, existing labels are unchanged, `3010`/`3004` are distinct, and no "Zone type N" placeholder remains for an event in the table.
 - Added regression tests for the shared event catalogue, description fallback and non-redundant overrides.
 - Updated door event regression tests to validate the actual catalogue lookup rather than the internal source code structure.
-- Local validation after [#25](https://github.com/minimicro34/ha-spc-flexc/pull/25): 548 Python tests, 24 JavaScript tests and 92.36% Python code coverage. CI, HACS and Hassfest checks passed for [#27](https://github.com/minimicro34/ha-spc-flexc/pull/27), [#25](https://github.com/minimicro34/ha-spc-flexc/pull/25) and [#28](https://github.com/minimicro34/ha-spc-flexc/pull/28).
 - Added coverage for the log commands, record parsing per log type (including wireless and ATP network), card data and undecoded fields not being returned, empty replies, invalid time stamps, a refused command (`65`), one read at a time, panel selection with several entries, administrator-only access, and the action's errors and limits ([#25](https://github.com/minimicro34/ha-spc-flexc/pull/25)).
 
 ### Contributors
