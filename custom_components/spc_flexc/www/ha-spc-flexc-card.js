@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.1.2";
+const CARD_VERSION = "1.1.3";
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -1289,6 +1289,8 @@ class SpcFlexCCard extends HTMLElement {
       const ats = ensureAts(atsId);
       const atp = ensureAtp(ats, atpId);
       atp.entities.push(item);
+      const sequence = Number(stateObj.attributes?.atp_sequence_id);
+      if (Number.isInteger(sequence) && sequence >= 1 && sequence <= 16) atp.sequenceId = sequence;
 
       const parsedName = atpNameFromFriendly(friendlyName(item), atpId);
       if (parsedName && !atp.name) atp.name = parsedName;
@@ -1322,7 +1324,7 @@ class SpcFlexCCard extends HTMLElement {
         const activePath = normalizePath(ats.activePath);
 
         rawAtps.forEach((atp, index) => {
-          atp.displayId = index + 1;
+          atp.displayId = atp.sequenceId ?? index + 1;
 
           if (!activePath) return;
 
@@ -3920,7 +3922,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
+        <div class="zone-name"><span class="spc-log-zone-name">${this._escapeHtml(zone.name)}</span> ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           ${inhibited ? `<span class="zone-operating-badge zone-inhibited">${this._t("zone.inhibited")}</span>` : ""}
@@ -4313,7 +4315,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
+        <div class="zone-name"><span class="spc-log-zone-name">${this._escapeHtml(zone.name)}</span> ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           <span class="zone-operating-badge zone-isolated">${this._t("state.isolated")}</span>
@@ -4765,6 +4767,9 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "logs.failed": "Échec de lecture",
     "logs.invalid": "Réponse du journal invalide.",
     "logs.count": "{count} entrées sur {total}",
+    "logs.count_one": "{count} entrée sur {total}",
+    "logs.count_one_total": "{count} entrée sur {total}",
+    "logs.zone_select": "Zone",
     "logs.last": "Dernière lecture",
     "logs.duration": "Durée",
     "logs.empty": "Journal vide.",
@@ -5008,6 +5013,9 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "logs.failed": "Read failed",
     "logs.invalid": "Invalid log response.",
     "logs.count": "{count} of {total} entries",
+    "logs.count_one": "{count} of {total} entries",
+    "logs.count_one_total": "{count} of {total} entry",
+    "logs.zone_select": "Zone",
     "logs.last": "Last read",
     "logs.duration": "Duration",
     "logs.empty": "Empty log.",
@@ -5738,7 +5746,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
                                   : ""}
                               </summary>
                               <div class="atp-card-body">
-                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.id)} ${this._logShortcut("atp_network", ats.id, atp.id)}</div>`}
+                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.sequenceId)} ${this._logShortcut("atp_network", ats.id, atp.sequenceId)}</div>`}
                                 ${stateInfo
                                   ? this._technicalLine(
                                       this._t("system.state"),
@@ -6238,6 +6246,27 @@ function spcLogResistance(raw, locale) {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(kilo ? ohms / 1000 : ohms) + (kilo ? " kΩ" : " Ω");
 }
 
+function spcLogDuration(ms, locale) {
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  return ms < 1000 ? format.format(ms) + " ms" : format.format(ms / 1000) + " s";
+}
+
+function spcLogStatus(kind, id) {
+  if (kind === "ats_network") return ({3:"danger",4:"ok"})[id] || "";
+  if (kind === "atp_network") return ({1:"danger",2:"ok"})[id] || "";
+  // Only confirmed protocol message IDs; unknowns and normal closes stay neutral.
+  if (kind === "atp") return ({3:"ok",8:"ok",16:"ok",21:"ok",27:"ok",30:"ok",31:"danger",41:"ok",43:"ok"})[id] || "";
+  return "";
+}
+
+function spcLogDisplayText(entry, kind) {
+  if (typeof entry.text !== "string" || !entry.time || !["atp", "atp_network", "ats_network"].includes(kind)) return entry.text;
+  // Remove only the native leading timestamp when the record has a valid time.
+  // Leave the original backend response untouched.
+  if (!Number.isFinite(new Date(entry.time).getTime())) return entry.text;
+  return entry.text.replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{2}:\d{2}:\d{2}:\s*/, "");
+}
+
 function spcLogDate(value, locale, timeZone) {
   if (!value) return "—";
   const date = new Date(value);
@@ -6297,11 +6326,12 @@ SpcFlexCCard.prototype._logs = function () {
 SpcFlexCCard.prototype._logOptions = function (kind, id) {
   const normalize = (items, max = 999) => items.filter((item) => Number.isInteger(Number(item.id)) && Number(item.id) >= 1 && Number(item.id) <= max)
     .map((item) => ({ id: Number(item.id), name: item.name || String(item.id) }));
-  if (kind === "zone") return normalize(this._getZones().map((zone) => ({ id: zone.zoneId, name: zone.name })));
+  if (kind === "zone") return this._getZoneGroups().flatMap((group) => normalize(group.zones.map((zone) => ({ id: zone.zoneId, name: zone.name }))).map((zone) => ({ ...zone, group: group.name, groupId: group.id })));
   if (kind === "access") return normalize(this._getDoors());
   if (["system", "wireless"].includes(kind)) return [];
   const ats = this._getFlexcCommunication().filter((item) => !item.ungrouped);
-  if (kind === "paths") return normalize(ats.find((item) => Number(item.id) === Number(id))?.atps || [], 16);
+  // Journal commands use the ATS-local ATP sequence, not the registry ATP ID.
+  if (kind === "paths") return normalize((ats.find((item) => Number(item.id) === Number(id))?.atps || []).map((atp) => ({ ...atp, id: atp.sequenceId })), 16);
   if (kind.startsWith("ats") || kind.startsWith("atp")) return normalize(ats);
   return [];
 };
@@ -6372,7 +6402,8 @@ SpcFlexCCard.prototype._logShortcut = function (kind, id, atp = null) {
   if (!Number.isInteger(Number(id)) || Number(id) < 1 || Number(id) > 999) return "";
   if (kind.startsWith("atp") && (!Number.isInteger(Number(atp)) || Number(atp) < 1 || Number(atp) > 16)) return "";
   const label = this._escapeHtml(this._t("logs." + kind));
-  return `<button type="button" class="spc-log-button" data-spc-log-kind="${kind}" data-spc-log-id="${Number(id)}" data-spc-log-atp="${atp == null ? "" : Number(atp)}" ${disabled ? "disabled" : ""} title="${label}">${label}</button>`;
+  const content = kind === "zone" ? `<ha-icon icon="mdi:text-box-outline"></ha-icon>` : label;
+  return `<button type="button" class="spc-log-button${kind === "zone" ? " spc-log-zone-shortcut" : ""}" data-spc-log-kind="${kind}" data-spc-log-id="${Number(id)}" data-spc-log-atp="${atp == null ? "" : Number(atp)}" ${disabled ? "disabled" : ""} title="${label}" aria-label="${label}">${content}</button>`;
 };
 
 SpcFlexCCard.prototype._renderLogs = function () {
@@ -6384,8 +6415,17 @@ SpcFlexCCard.prototype._renderLogs = function () {
   const cached = state.cache.get(selection.key);
   const busy = state.pending || spcLogBusy.has(state.scope);
   const option = (value, label, selected) => `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
-  const select = (field, label, options) => `<label>${t(label)}<select data-spc-log-select="${field}">${options}</select></label>`;
-  const equipment = (items, current) => items.map((item) => option(item.id, item.id + " — " + item.name, item.id === current)).join("");
+  const select = (field, label, options, disabled = false) => `<label>${t(label)}<select data-spc-log-select="${field}" ${disabled ? "disabled" : ""}>${options}</select></label>`;
+  const equipment = (items, current) => {
+    const renderOption = (item) => option(item.id, item.id + " — " + item.name, item.id === current);
+    if (state.kind !== "zone") return items.map(renderOption).join("");
+    const groups = new Map();
+    for (const item of items) {
+      if (!groups.has(item.groupId)) groups.set(item.groupId, { name: item.group, items: [] });
+      groups.get(item.groupId).items.push(item);
+    }
+    return Array.from(groups.values(), (group) => `<optgroup label="${esc(group.name)}">${group.items.map(renderOption).join("")}</optgroup>`).join("");
+  };
   const date = (value) => spcLogDate(value, this._locale(), this._hass?.config?.time_zone);
   const rows = cached?.response.entries || [];
   const pageCount = Math.max(1, Math.ceil(rows.length / SPC_LOG_PAGE_SIZE));
@@ -6395,18 +6435,18 @@ SpcFlexCCard.prototype._renderLogs = function () {
     const rowIndex = start + index;
     const details = Object.entries(entry).filter(([key, value]) => key !== "text" && key !== "time" && value != null);
     const expanded = details.length > 0 && state.expanded.has(rowIndex);
-    const text = entry.text || (state.kind === "zone" ? (entry.input === 0 ? this._t("logs.closed") : entry.input === 1 ? this._t("logs.open") : this._t("logs.input") + ": " + (entry.input ?? "—")) : entry.event_id != null ? "Event ID " + entry.event_id : entry.type_name || (entry.message_id != null ? "MSG " + entry.message_id : this._t("logs.record")));
+    const text = spcLogDisplayText(entry, state.kind) || (state.kind === "zone" ? (entry.input === 0 ? this._t("logs.closed") : entry.input === 1 ? this._t("logs.open") : this._t("logs.input") + ": " + (entry.input ?? "—")) : entry.event_id != null ? "Event ID " + entry.event_id : entry.type_name || (entry.message_id != null ? "MSG " + entry.message_id : this._t("logs.record")));
     const meta = ["area_name", "zone_name", "door_name", "user_name", "radio_id", "status", "battery", "signal", "receiver_id"].filter((key) => entry[key] != null).map((key) => t(key) + ": " + esc(entry[key])).join(" · ");
     const resistance = state.kind === "zone" ? `<strong>${esc(spcLogResistance(entry.resistance, this._locale()))}</strong>` : "";
-    const status = state.kind === "ats_network" ? ({3:"danger",4:"ok"}[entry.message_id] || "") : state.kind === "atp_network" ? ({1:"danger",2:"ok"}[entry.message_id] || "") : "";
+    const status = spcLogStatus(state.kind, entry.message_id);
     const head = `<span><small>${esc(date(entry.time))}</small><span class="${status}">${esc(text)}</span>${meta ? "<small>" + meta + "</small>" : ""}</span>${resistance}`;
     return `<div class="spc-log-record">${details.length ? `<button type="button" data-spc-log-row="${rowIndex}" class="spc-log-record-head" aria-expanded="${expanded}">${head}<ha-icon icon="mdi:chevron-${expanded ? "up" : "down"}"></ha-icon></button>` : `<div class="spc-log-record-head">${head}</div>`}${expanded ? `<dl>${details.map(([key,value]) => `<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>` : ""}</div>`;
   }).join("");
   return `<div class="spc-logs">
     <div class="spc-log-controls">
       ${select("kind", "kind", SPC_LOG_KINDS.map((kind) => option(kind, this._t("logs." + kind), state.kind === kind)).join(""))}
-      ${selection.needsId ? select("id", state.kind === "zone" ? "zone" : state.kind === "access" ? "door" : "ats_select", equipment(selection.options, state.id)) : ""}
-      ${selection.needsAtp ? select("atp", "atp_select", equipment(selection.paths, state.atp)) : ""}
+      ${selection.needsId ? select("id", state.kind === "zone" ? "zone_select" : state.kind === "access" ? "door" : "ats_select", equipment(selection.options, state.id), !selection.options.length) : ""}
+      ${selection.needsAtp ? select("atp", "atp_select", equipment(selection.paths, state.atp), !selection.paths.length) : ""}
       ${select("limit", "limit", SPC_LOG_LIMITS.map((limit) => option(limit, limit, state.limit === limit)).join(""))}
       <button type="button" class="spc-log-button spc-log-primary" data-spc-log-read ${busy || !selection.valid ? "disabled" : ""}>${t(cached ? "refresh" : "read")}</button>
     </div>
@@ -6414,7 +6454,7 @@ SpcFlexCCard.prototype._renderLogs = function () {
     ${!selection.valid ? `<p>${t("none")}</p>` : ""}
     ${busy ? `<div role="status" class="spc-log-progress"><span class="spc-log-spinner"></span>${t("busy")} ${state.pending ? `<span data-spc-log-elapsed>0 s</span>` : ""}</div>` : ""}
     ${state.errors.has(selection.key) ? `<p role="alert" class="danger">${t("failed")}: ${esc(state.errors.get(selection.key))}</p>` : ""}
-    ${cached ? `<small>${t("count", {count: rows.length, total: cached.response.total})} · ${t("last")}: ${esc(date(cached.readAt))}${Number.isFinite(cached.duration) ? ` · ${t("duration")}: ${esc(new Intl.NumberFormat(this._locale(), { maximumFractionDigits: 1 }).format(cached.duration / 1000))} s` : ""}</small>${state.kind === "zone" ? `<small>${t("resistance_hint")}</small>` : ""}${rows.length ? entries : `<p>${t("empty")}</p>`}${pageCount > 1 ? `<div class="spc-log-pagination"><button type="button" class="spc-log-button" data-spc-log-page="-1" ${state.page === 0 ? "disabled" : ""}>${t("previous")}</button><span>${state.page+1} / ${pageCount}</span><button type="button" class="spc-log-button" data-spc-log-page="1" ${state.page+1 === pageCount ? "disabled" : ""}>${t("next")}</button></div>` : ""}` : `<p>${t("idle")}</p>`}
+    ${selection.valid && cached ? `<small>${t(rows.length === 1 ? cached.response.total === 1 ? "count_one_total" : "count_one" : "count", {count: rows.length, total: cached.response.total})} · ${t("last")}: ${esc(date(cached.readAt))}${Number.isFinite(cached.duration) ? ` · ${t("duration")}: ${esc(spcLogDuration(cached.duration, this._locale()))}` : ""}</small>${state.kind === "zone" ? `<small>${t("resistance_hint")}</small>` : ""}${rows.length ? entries : `<p>${t("empty")}</p>`}${pageCount > 1 ? `<div class="spc-log-pagination"><button type="button" class="spc-log-button" data-spc-log-page="-1" ${state.page === 0 ? "disabled" : ""}>${t("previous")}</button><span>${state.page+1} / ${pageCount}</span><button type="button" class="spc-log-button" data-spc-log-page="1" ${state.page+1 === pageCount ? "disabled" : ""}>${t("next")}</button></div>` : ""}` : selection.valid ? `<p>${t("idle")}</p>` : ""}
   </div>`;
 };
 
@@ -6422,7 +6462,13 @@ SpcFlexCCard.prototype._styles = function () {
   return spcLogBaseStyles.call(this) + `<style>
     .spc-logs,.spc-log-record-head>span {display:grid;gap:8px;min-width:0}
     .spc-log-controls {display:flex;flex-wrap:wrap;gap:10px;align-items:end}
-    .spc-log-controls label {display:grid;gap:4px;flex:1 1 130px;min-width:0}
+    .spc-log-controls label {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 1 130px;min-width:0;max-width:100%}
+    .spc-log-controls select {width:100%;min-width:0;box-sizing:border-box;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+    .zone-name:has(.spc-log-zone-shortcut) {display:flex;align-items:center;gap:6px;min-width:0}
+    @container spc-flexc-card (max-width: 290px) {.spc-log-controls label {flex-basis:100%}}
+    .zone-name .spc-log-zone-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .spc-log-zone-shortcut {flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px}
+    .spc-log-zone-shortcut ha-icon {--mdc-icon-size:18px}
     .spc-log-controls select,.spc-log-button {font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px;max-width:100%}
     .spc-log-button {cursor:pointer;font-size:12px}
     .spc-log-button:disabled {opacity:.5;cursor:default}
@@ -6476,7 +6522,6 @@ function spcLogBind(node, event, handler) {
 }
 
 SpcFlexCCard.prototype._render = function () {
-  const focused = this.querySelector("[data-spc-log-select]:focus");
   spcLogBaseRender.call(this);
   const state = this._logs();
   this._syncLogTimer();
@@ -6486,9 +6531,9 @@ SpcFlexCCard.prototype._render = function () {
       const field = node.dataset.spcLogSelect;
       if (field === "kind") {state.kind = node.value; state.id = null; state.atp = null;}
       else {state[field] = Number(node.value); if (field === "id") state.atp = null;}
+      // Do not refocus a replacement native select: iOS reopens its picker.
       state.page = 0; state.expanded.clear(); this._render();
     });
-    if (focused && node !== focused && node.dataset.spcLogSelect === focused.dataset.spcLogSelect) node.focus({preventScroll:true});
   });
   spcLogBind(this.querySelector("[data-spc-log-read]"), "click", () => this._readPanelLog());
   this.querySelectorAll("[data-spc-log-page]").forEach((node) => spcLogBind(node, "click", () => {
@@ -6510,6 +6555,7 @@ SpcFlexCCard.prototype._render = function () {
     state.kind = kind; state.id = id; state.atp = atp;
     state.page = 0; state.expanded.clear(); this._activeTab = "logs";
     this._saveActiveTab("logs");
+    this._spcLogNavigateTop = true;
     this._readPanelLog(); this._render();
   }));
 };
@@ -6604,6 +6650,18 @@ SpcFlexCCard.prototype._restoreScrollPositions = function (positions) {
   }
 };
 
+SpcFlexCCard.prototype._revealLogNavigation = function () {
+  const tabs = this.querySelector(":scope > ha-card .tabs");
+  const active = tabs?.querySelector('[data-tab="logs"].active');
+  if (tabs && active) {
+    const strip = tabs.getBoundingClientRect();
+    const button = active.getBoundingClientRect();
+    if (button.right > strip.right) tabs.scrollLeft += button.right - strip.right;
+    else if (button.left < strip.left) tabs.scrollLeft -= strip.left - button.left;
+  }
+  this.querySelector(":scope > ha-card .header")?.scrollIntoView?.({ block: "start", inline: "nearest", behavior: "instant" });
+};
+
 SpcFlexCCard.prototype._render = function () {
   if (this._spcRenderFrame != null) {
     return;
@@ -6613,6 +6671,12 @@ SpcFlexCCard.prototype._render = function () {
     this._spcRenderFrame = null;
     this._spcRenderUsesAnimationFrame = false;
 
+    const navigateToLog = this._spcLogNavigateTop === true && this._activeTab === "logs";
+    this._spcLogNavigateTop = false;
+    for (const key of ["_spcScrollRestoreFrame", "_spcLayoutReleaseFrame"]) {
+      if (this[key] != null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this[key]);
+      this[key] = null;
+    }
     const scrollPositions = this._captureScrollPositions();
 
     // The base renderer now preserves the connected tab strip on routine updates.
@@ -6624,7 +6688,8 @@ SpcFlexCCard.prototype._render = function () {
     // replacement custom elements are attached/upgraded. Without this guard,
     // the dashboard briefly reflows and produces a visible vertical jump on
     // every tab, even when the user's scrollTop is restored afterwards.
-    const previousMinHeight = this.style.minHeight;
+    const previousMinHeight = this._spcLayoutOriginalMinHeight ?? this.style.minHeight;
+    this._spcLayoutOriginalMinHeight = previousMinHeight;
     const renderedHeight = this.getBoundingClientRect().height;
     if (renderedHeight > 0) {
       this.style.minHeight = `${renderedHeight}px`;
@@ -6640,27 +6705,34 @@ SpcFlexCCard.prototype._render = function () {
         tabs.scrollLeft = previousTabsScrollLeft;
       }
     };
-    restoreTabsScroll();
     this._showCardVersion();
-    this._restoreScrollPositions(scrollPositions);
-
-    if (this._spcScrollRestoreFrame != null &&
-        typeof window.cancelAnimationFrame === "function") {
-      window.cancelAnimationFrame(this._spcScrollRestoreFrame);
-    }
-
-    this._spcScrollRestoreFrame = window.requestAnimationFrame?.(() => {
-      this._spcScrollRestoreFrame = null;
+    if (navigateToLog) {
+      this._revealLogNavigation();
+    } else {
       restoreTabsScroll();
       this._restoreScrollPositions(scrollPositions);
+    }
+
+    if (typeof window.requestAnimationFrame !== "function") {
+      this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
+      return;
+    }
+    this._spcScrollRestoreFrame = window.requestAnimationFrame(() => {
+      this._spcScrollRestoreFrame = null;
+      if (!navigateToLog) {
+        restoreTabsScroll();
+        this._restoreScrollPositions(scrollPositions);
+      }
 
       // Release the temporary layout lock only after the replacement DOM has
       // had a frame to settle. Restore scroll once more after releasing it in
       // case the new content legitimately has a different height.
       this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
       this._spcLayoutReleaseFrame = window.requestAnimationFrame?.(() => {
         this._spcLayoutReleaseFrame = null;
-        this._restoreScrollPositions(scrollPositions);
+        if (!navigateToLog) this._restoreScrollPositions(scrollPositions);
       }) ?? null;
     }) ?? null;
   };
@@ -6705,6 +6777,8 @@ SpcFlexCCard.prototype.disconnectedCallback = function () {
     this._spcLayoutReleaseFrame = null;
   }
 
+  this._spcLogNavigateTop = false;
+  this._spcLayoutOriginalMinHeight = null;
   this.style.minHeight = "";
   spcFlexCBaseDisconnectedCallback.call(this);
 };
