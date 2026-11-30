@@ -81,15 +81,17 @@ def test_atp_fault_sensor_state_and_availability() -> None:
     coordinator = _coordinator()
     coordinator.data.ats[2] = AtsState(
         ats_id=2,
-        atps={1: AtpState(atp_id=1, name="Ethernet", status=2)},
+        atps={1: AtpState(atp_id=1, name="Ethernet", status=2, sequence_id=1)},
     )
     sensor = SpcAtpFaultSensor(coordinator, 2, 1)
 
+    assert sensor.extra_state_attributes == {"atp_sequence_id": 1}
     assert sensor.available is True
     assert sensor.is_on is True
     coordinator.data.ats[2].atps[1].status = 1
     assert sensor.is_on is False
     del coordinator.data.ats[2].atps[1]
+    assert sensor.extra_state_attributes == {}
     assert sensor.available is False
     assert sensor.is_on is None
     del coordinator.data.ats[2]
