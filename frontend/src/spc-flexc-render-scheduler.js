@@ -142,10 +142,8 @@ SpcFlexCCard.prototype._render = function () {
     if (navigateToLog) {
       this._revealLogNavigation();
     } else {
-      if (!navigateToLog) {
-        restoreTabsScroll();
-        this._restoreScrollPositions(scrollPositions);
-      }
+      restoreTabsScroll();
+      this._restoreScrollPositions(scrollPositions);
     }
 
     if (this._spcScrollRestoreFrame != null &&
@@ -155,8 +153,10 @@ SpcFlexCCard.prototype._render = function () {
 
     this._spcScrollRestoreFrame = window.requestAnimationFrame?.(() => {
       this._spcScrollRestoreFrame = null;
-      restoreTabsScroll();
-      this._restoreScrollPositions(scrollPositions);
+      if (!navigateToLog) {
+        restoreTabsScroll();
+        this._restoreScrollPositions(scrollPositions);
+      }
 
       // Release the temporary layout lock only after the replacement DOM has
       // had a frame to settle. Restore scroll once more after releasing it in
