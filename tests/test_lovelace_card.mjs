@@ -282,7 +282,7 @@ function journalCard(Card = cardClass()) {
   card._getZones = () => [{ zoneId: 7, areaId: 1, name: "TV" }];
   card._getAreas = () => [{ id: 1, numericId: 1, name: "Logis" }];
   card._getDoors = () => [];
-  card._getFlexcCommunication = () => [{ id: 2, name: "HA", atps: [{ id: 3, displayId: 1, name: "Ethernet" }] }];
+  card._getFlexcCommunication = () => [{ id: 2, name: "HA", atps: [{ id: 3, displayId: 1, sequenceId: 1, name: "Ethernet" }] }];
   card._getMappingGates = () => [];
   card._locale = () => "fr-FR";
   card._render = () => {};
@@ -503,8 +503,8 @@ test("unchanged journal DOM stays connected while ordinary views still replace c
 test("both ATP journals and shortcuts use local sequence, not global ID", async () => {
   const card = journalCard();
   card._getFlexcCommunication = () => [
-    { id: 1, name: "SPC Connect", atps: [{ id: 1, displayId: 1, name: "Ethernet" }, { id: 2, displayId: 2, name: "4G" }] },
-    { id: 2, name: "HA", atps: [{ id: 3, displayId: 1, name: "Home Assistant" }] },
+    { id: 1, name: "SPC Connect", atps: [{ id: 1, displayId: 1, sequenceId: 1, name: "Ethernet" }, { id: 2, displayId: 2, sequenceId: 2, name: "4G" }] },
+    { id: 2, name: "HA", atps: [{ id: 3, displayId: 1, sequenceId: 1, name: "Home Assistant" }] },
   ];
   const state = card._logs();
   for (const kind of ["atp", "atp_network"]) {
