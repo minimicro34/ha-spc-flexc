@@ -94,7 +94,7 @@ SpcFlexCCard.prototype._renderFlexcCommunication = function () {
                                   : ""}
                               </summary>
                               <div class="atp-card-body">
-                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.displayId)} ${this._logShortcut("atp_network", ats.id, atp.displayId)}</div>`}
+                                ${ats.ungrouped ? "" : `<div>${this._logShortcut("atp", ats.id, atp.sequenceId)} ${this._logShortcut("atp_network", ats.id, atp.sequenceId)}</div>`}
                                 ${stateInfo
                                   ? this._technicalLine(
                                       this._t("system.state"),
