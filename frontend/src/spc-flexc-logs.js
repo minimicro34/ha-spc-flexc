@@ -142,7 +142,7 @@ SpcFlexCCard.prototype._logOptions = function (kind, id) {
   if (["system", "wireless"].includes(kind)) return [];
   const ats = this._getFlexcCommunication().filter((item) => !item.ungrouped);
   // Journal commands use the ATS-local ATP sequence, not the registry ATP ID.
-  if (kind === "paths") return normalize((ats.find((item) => Number(item.id) === Number(id))?.atps || []).map((atp) => ({ ...atp, id: atp.displayId })), 16);
+  if (kind === "paths") return normalize((ats.find((item) => Number(item.id) === Number(id))?.atps || []).map((atp) => ({ ...atp, id: atp.sequenceId })), 16);
   if (kind.startsWith("ats") || kind.startsWith("atp")) return normalize(ats);
   return [];
 };
@@ -265,7 +265,7 @@ SpcFlexCCard.prototype._renderLogs = function () {
     ${!selection.valid ? `<p>${t("none")}</p>` : ""}
     ${busy ? `<div role="status" class="spc-log-progress"><span class="spc-log-spinner"></span>${t("busy")} ${state.pending ? `<span data-spc-log-elapsed>0 s</span>` : ""}</div>` : ""}
     ${state.errors.has(selection.key) ? `<p role="alert" class="danger">${t("failed")}: ${esc(state.errors.get(selection.key))}</p>` : ""}
-    ${selection.valid && cached ? `<small>${t(rows.length === 1 ? "count_one" : "count", {count: rows.length, total: cached.response.total})} · ${t("last")}: ${esc(date(cached.readAt))}${Number.isFinite(cached.duration) ? ` · ${t("duration")}: ${esc(spcLogDuration(cached.duration, this._locale()))}` : ""}</small>${state.kind === "zone" ? `<small>${t("resistance_hint")}</small>` : ""}${rows.length ? entries : `<p>${t("empty")}</p>`}${pageCount > 1 ? `<div class="spc-log-pagination"><button type="button" class="spc-log-button" data-spc-log-page="-1" ${state.page === 0 ? "disabled" : ""}>${t("previous")}</button><span>${state.page+1} / ${pageCount}</span><button type="button" class="spc-log-button" data-spc-log-page="1" ${state.page+1 === pageCount ? "disabled" : ""}>${t("next")}</button></div>` : ""}` : selection.valid ? `<p>${t("idle")}</p>` : ""}
+    ${selection.valid && cached ? `<small>${t(rows.length === 1 ? cached.response.total === 1 ? "count_one_total" : "count_one" : "count", {count: rows.length, total: cached.response.total})} · ${t("last")}: ${esc(date(cached.readAt))}${Number.isFinite(cached.duration) ? ` · ${t("duration")}: ${esc(spcLogDuration(cached.duration, this._locale()))}` : ""}</small>${state.kind === "zone" ? `<small>${t("resistance_hint")}</small>` : ""}${rows.length ? entries : `<p>${t("empty")}</p>`}${pageCount > 1 ? `<div class="spc-log-pagination"><button type="button" class="spc-log-button" data-spc-log-page="-1" ${state.page === 0 ? "disabled" : ""}>${t("previous")}</button><span>${state.page+1} / ${pageCount}</span><button type="button" class="spc-log-button" data-spc-log-page="1" ${state.page+1 === pageCount ? "disabled" : ""}>${t("next")}</button></div>` : ""}` : selection.valid ? `<p>${t("idle")}</p>` : ""}
   </div>`;
 };
 
@@ -276,6 +276,7 @@ SpcFlexCCard.prototype._styles = function () {
     .spc-log-controls label {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 1 130px;min-width:0;max-width:100%}
     .spc-log-controls select {width:100%;min-width:0;box-sizing:border-box;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
     .zone-name:has(.spc-log-zone-shortcut) {display:flex;align-items:center;gap:6px;min-width:0}
+    @container spc-flexc-card (max-width: 290px) {.spc-log-controls label {flex-basis:100%}}
     .zone-name .spc-log-zone-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .spc-log-zone-shortcut {flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px}
     .spc-log-zone-shortcut ha-icon {--mdc-icon-size:18px}
