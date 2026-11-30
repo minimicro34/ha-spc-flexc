@@ -111,6 +111,10 @@ SpcFlexCCard.prototype._render = function () {
 
     const navigateToLog = this._spcLogNavigateTop === true && this._activeTab === "logs";
     this._spcLogNavigateTop = false;
+    for (const key of ["_spcScrollRestoreFrame", "_spcLayoutReleaseFrame"]) {
+      if (this[key] != null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this[key]);
+      this[key] = null;
+    }
     const scrollPositions = this._captureScrollPositions();
 
     // The base renderer now preserves the connected tab strip on routine updates.
@@ -122,7 +126,8 @@ SpcFlexCCard.prototype._render = function () {
     // replacement custom elements are attached/upgraded. Without this guard,
     // the dashboard briefly reflows and produces a visible vertical jump on
     // every tab, even when the user's scrollTop is restored afterwards.
-    const previousMinHeight = this.style.minHeight;
+    const previousMinHeight = this._spcLayoutOriginalMinHeight ?? this.style.minHeight;
+    this._spcLayoutOriginalMinHeight = previousMinHeight;
     const renderedHeight = this.getBoundingClientRect().height;
     if (renderedHeight > 0) {
       this.style.minHeight = `${renderedHeight}px`;
@@ -146,12 +151,12 @@ SpcFlexCCard.prototype._render = function () {
       this._restoreScrollPositions(scrollPositions);
     }
 
-    if (this._spcScrollRestoreFrame != null &&
-        typeof window.cancelAnimationFrame === "function") {
-      window.cancelAnimationFrame(this._spcScrollRestoreFrame);
+    if (typeof window.requestAnimationFrame !== "function") {
+      this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
+      return;
     }
-
-    this._spcScrollRestoreFrame = window.requestAnimationFrame?.(() => {
+    this._spcScrollRestoreFrame = window.requestAnimationFrame(() => {
       this._spcScrollRestoreFrame = null;
       if (!navigateToLog) {
         restoreTabsScroll();
@@ -162,6 +167,7 @@ SpcFlexCCard.prototype._render = function () {
       // had a frame to settle. Restore scroll once more after releasing it in
       // case the new content legitimately has a different height.
       this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
       this._spcLayoutReleaseFrame = window.requestAnimationFrame?.(() => {
         this._spcLayoutReleaseFrame = null;
         if (!navigateToLog) this._restoreScrollPositions(scrollPositions);
@@ -210,6 +216,7 @@ SpcFlexCCard.prototype.disconnectedCallback = function () {
   }
 
   this._spcLogNavigateTop = false;
+  this._spcLayoutOriginalMinHeight = null;
   this.style.minHeight = "";
   spcFlexCBaseDisconnectedCallback.call(this);
 };
