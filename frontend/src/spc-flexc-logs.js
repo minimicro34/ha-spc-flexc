@@ -61,7 +61,7 @@ Object.defineProperty(SpcFlexCCard.prototype, "hass", {
 SpcFlexCCard.prototype._logs = function () {
   const scope = this._logScope();
   const user = this._hass?.user?.id;
-  if (!scope || !user) return null;
+  if (!scope || !user) { this._resetLogs(); return null; }
   if (this._logState?.scope !== scope || this._logState?.user !== user) {
     this._logState = { scope, user, kind: "system", id: null, atp: null, limit: 100, page: 0, cache: new Map(), pending: null, errors: new Map(), expanded: new Set() };
   }
@@ -73,6 +73,7 @@ SpcFlexCCard.prototype._logOptions = function (kind, id) {
     .map((item) => ({ id: Number(item.id), name: item.name || String(item.id) }));
   if (kind === "zone") return normalize(this._getZones().map((zone) => ({ id: zone.zoneId, name: zone.name })));
   if (kind === "access") return normalize(this._getDoors());
+  if (["system", "wireless"].includes(kind)) return [];
   const ats = this._getFlexcCommunication().filter((item) => !item.ungrouped);
   if (kind === "paths") return normalize(ats.find((item) => Number(item.id) === Number(id))?.atps || [], 16);
   if (kind.startsWith("ats") || kind.startsWith("atp")) return normalize(ats);
@@ -94,7 +95,13 @@ SpcFlexCCard.prototype._logSelection = function (state) {
 SpcFlexCCard.prototype._readPanelLog = async function () {
   const state = this._logs();
   if (!state || state.pending || spcLogBusy.has(state.scope)) return;
+  const requestedId = state.id, requestedAtp = state.atp;
   const selected = this._logSelection(state);
+  if ((selected.needsId && requestedId != null && state.id !== requestedId) ||
+      (selected.needsAtp && requestedAtp != null && state.atp !== requestedAtp)) {
+    this._render();
+    return;
+  }
   if (!selected.valid) return;
   const { key } = selected;
   const data = { config_entry_id: state.scope, log: state.kind, limit: state.limit };
@@ -235,9 +242,15 @@ SpcFlexCCard.prototype._render = function () {
   }));
   this.querySelectorAll("[data-spc-log-kind]").forEach((node) => node.addEventListener("click", () => {
     if (state.pending || spcLogBusy.has(state.scope)) return;
-    state.kind = node.dataset.spcLogKind; state.id = Number(node.dataset.spcLogId);
-    state.atp = node.dataset.spcLogAtp ? Number(node.dataset.spcLogAtp) : null;
+    const kind = node.dataset.spcLogKind;
+    const id = Number(node.dataset.spcLogId);
+    const atp = node.dataset.spcLogAtp ? Number(node.dataset.spcLogAtp) : null;
+    // Never silently fall back to another device if the shortcut is stale.
+    if (!this._logOptions(kind).some((item) => item.id === id)) return;
+    if (kind.startsWith("atp") && !this._logOptions("paths", id).some((item) => item.id === atp)) return;
+    state.kind = kind; state.id = id; state.atp = atp;
     state.page = 0; state.expanded.clear(); this._activeTab = "logs";
+    this._saveActiveTab("logs");
     this._readPanelLog(); this._render();
   }));
 };
