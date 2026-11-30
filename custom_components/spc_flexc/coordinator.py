@@ -166,7 +166,9 @@ def _ats_state_from_status(response: dict[str, Any], timezone: tzinfo) -> AtsSta
         ats.atps[atp_id] = AtpState(
             atp_id=atp_id,
             sequence_id=(
-                sequence_id if sequence_id is not None and 1 <= sequence_id <= 16 else None
+                sequence_id
+                if sequence_id is not None and 1 <= sequence_id <= 16
+                else None
             ),
             name=raw_atp.get("ATP_NAME"),
             uid=_int_value(raw_atp.get("ATP_UID")),
