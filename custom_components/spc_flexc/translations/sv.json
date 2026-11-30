@@ -194,7 +194,7 @@
   "services": {
     "get_log": {
       "name": "Läs centralens logg",
-      "description": "Läser en logg från SPC-centralen och returnerar posterna, nyaste först. Endast för administratörer. Kortdata och okodade fält från centralen returneras inte; centralens texter returneras som de är skrivna. Centralen skickar alltid hela loggen; gränsen kortar bara resultatet.",
+      "description": "Läser en logg från SPC-centralen och returnerar posterna, nyaste först. Endast för administratörer. Kortdata och okodade fält från centralen returneras inte; centralens texter returneras som de är skrivna. Centralen skickar alltid hela loggen; gränsen minskar endast antalet returnerade poster.",
       "fields": {
         "config_entry_id": {
           "name": "Central",
