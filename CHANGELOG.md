@@ -6,6 +6,25 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.2] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.2`
+- SPC FlexC Card: `1.1.0`
+
+### Fixed
+
+- Extend the reply deadline for all eight read-only panel log commands from 15 to 120 seconds, while preserving the normal command and context deadlines. On SPC4300 firmware 3.16.1, a 125,968-byte system log reply was still arriving when the previous 15-second deadline expired.
+
+### Tests
+
+- Added parameterized regression tests for the reply deadlines of all eight log commands and a normal panel status command.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.1...v1.1.11-beta.2
+
+---
+
 ## [1.1.11-beta.1] - 2026-11-30
 
 ### Version
