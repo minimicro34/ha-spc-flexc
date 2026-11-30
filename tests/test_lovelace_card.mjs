@@ -646,3 +646,40 @@ test("ATP selection uses backend sequence even if an earlier path is not visible
   assert.match(card._renderLogs(), /2 — 4G/);
   assert.doesNotMatch(card._renderLogs(), /Unknown sequence/);
 });
+
+test("card translations have identical keys and placeholders in all four languages", () => {
+  const translations = read("../frontend/src/spc-flexc-i18n.js");
+  const dictionary = runInNewContext(translations + "\nSPC_FLEXC_CARD_TRANSLATIONS;", {
+    window: {}, navigator: { language: "en" },
+  });
+  const keys = Object.keys(dictionary.en).sort();
+  const placeholders = (value) => [...value.matchAll(/\{[^}]+\}/g)].map((match) => match[0]).sort();
+  assert.deepEqual(Object.keys(dictionary).sort(), ["en", "fr", "it", "sv"]);
+  for (const language of Object.keys(dictionary)) {
+    assert.deepEqual(Object.keys(dictionary[language]).sort(), keys, language);
+    for (const key of keys) {
+      assert.ok(dictionary[language][key].trim(), language + ": " + key);
+      assert.deepEqual(placeholders(dictionary[language][key]), placeholders(dictionary.en[key]), language + ": " + key);
+    }
+  }
+});
+
+test("card selects Italian and Swedish locales, with English fallback", () => {
+  const card = new (cardClass())();
+  for (const [language, tab, count, model] of [
+    ["it-IT", "Storici", "1 voce su 1", "Tastiera SPC"],
+    ["sv-SE", "Loggar", "1 av 1 post", "SPC-manöverpanel"],
+    ["fr-FR", "Journaux", "1 entrée sur 1", "Clavier SPC"],
+    ["de-DE", "Logs", "1 of 1 entry", "SPC Keypad"],
+  ]) {
+    card._hass = { states: {}, locale: { language } };
+    assert.equal(card._t("logs.tab"), tab);
+    assert.equal(card._t("logs.count_one_total", { count: 1, total: 1 }), count);
+    assert.equal(card._xBusModelLabel("SPC Keypad"), model);
+    assert.equal(card._xBusModelLabel("Unknown model"), "Unknown model");
+  }
+  const browserCard = new (cardClass({ navigator: { language: "sv-SE" } }))();
+  assert.equal(browserCard._t("logs.tab"), "Loggar");
+  browserCard._hass = { states: {}, locale: { language: "it" } };
+  assert.equal(browserCard._t("logs.tab"), "Storici");
+});
