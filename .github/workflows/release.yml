@@ -202,14 +202,14 @@ jobs:
               raise SystemExit(f"Invalid Full Changelog URL in {version} section")
           notes = "\n".join(line for line in notes.splitlines() if not line.startswith("**Full Changelog:** ")).strip()
           manual_checks = []
-          for section in re.finditer(r"(?ms)^### (?:Validation|Tests|Testing)[ \t]*\n(.*?)(?=^### |^---[ \t]*$|\Z)", notes):
+          for section in re.finditer(r"(?ms)^### Validation[ \t]*\n(.*?)(?=^### |^---[ \t]*$|\Z)", notes):
               for line in section.group(1).splitlines():
                   if not line.strip().startswith("- "):
                       continue
                   if re.search(r"(?i)(\b\d+\s+(?:python|javascript|js)?\s*tests? passed\b|\bcoverage\s*:?\s*\d|\bmake check\b|\b(?:automated tests|frontend tests|quality checks|integration validation)\b|^\s*-\s*(?:Python|JavaScript|Quality):|(?:HACS and Hassfest|Hassfest and HACS|Ruff and Mypy).*passed)", line):
                       continue
                   manual_checks.append(line)
-          notes = re.sub(r"(?ms)^### (?:Validation|Tests|Testing)[ \t]*\n.*?(?=^### |^---[ \t]*$|\Z)", "", notes).strip()
+          notes = re.sub(r"(?ms)^### Validation[ \t]*\n.*?(?=^### |^---[ \t]*$|\Z)", "", notes).strip()
 
           log = Path("quality.log").read_text(encoding="utf-8")
           tests = re.findall(r"(?m)(\d+) passed\b", log)
