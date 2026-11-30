@@ -1,6 +1,6 @@
 {
   "name": "ha-spc-flexc-card",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "private": true,
   "description": "Lovelace dashboard card for the SPC FlexC Home Assistant integration.",
   "scripts": {
