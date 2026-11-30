@@ -70,7 +70,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
+        <div class="zone-name"><span class="spc-log-zone-name">${this._escapeHtml(zone.name)}</span> ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           <span class="zone-operating-badge zone-isolated">${this._t("state.isolated")}</span>

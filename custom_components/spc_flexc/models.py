@@ -50,6 +50,7 @@ class AtpState:
     state: int | None = None
     connect_state: int | None = None
     last_tx_ok_timestamp: datetime | None = None
+    sequence_id: int | None = None
 
     @property
     def fault(self) -> bool | None:

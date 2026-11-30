@@ -1358,3 +1358,20 @@ def test_pir_slow_poll_warning_grace_period(
 ) -> None:
     """Startup-only slow zone polls stay diagnostic, not warning-level."""
     assert _pir_slow_poll_log_level(elapsed_seconds) == expected_level
+
+
+def test_ats_paths_keep_sequence_separate_from_global_id() -> None:
+    ats = _ats_state_from_status(
+        {
+            "ats": {"ATS_ID": "2"},
+            "atps": [
+                {"ATP_ID": "3"},
+                {"ATP_ID": "7", "ATP_SEQ_ID": "2"},
+                {"ATP_ID": "9", "ATP_SEQ_ID": "0"},
+            ],
+        },
+        ZoneInfo("UTC"),
+    )
+    assert ats.atps[3].sequence_id == 1
+    assert ats.atps[7].sequence_id == 2
+    assert ats.atps[9].sequence_id is None

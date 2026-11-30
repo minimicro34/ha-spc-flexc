@@ -401,6 +401,11 @@ class SpcAtpLastTxSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
         return self._atp() is not None
 
     @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        atp = self._atp()
+        return {"atp_sequence_id": atp.sequence_id} if atp else {}
+
+    @property
     def native_value(self) -> datetime | None:
         atp = self._atp()
         return None if atp is None else atp.last_tx_ok_timestamp

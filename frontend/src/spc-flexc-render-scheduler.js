@@ -88,6 +88,18 @@ SpcFlexCCard.prototype._restoreScrollPositions = function (positions) {
   }
 };
 
+SpcFlexCCard.prototype._revealLogNavigation = function () {
+  const tabs = this.querySelector(":scope > ha-card .tabs");
+  const active = tabs?.querySelector('[data-tab="logs"].active');
+  if (tabs && active) {
+    const strip = tabs.getBoundingClientRect();
+    const button = active.getBoundingClientRect();
+    if (button.right > strip.right) tabs.scrollLeft += button.right - strip.right;
+    else if (button.left < strip.left) tabs.scrollLeft -= strip.left - button.left;
+  }
+  this.querySelector(":scope > ha-card .header")?.scrollIntoView?.({ block: "start", inline: "nearest", behavior: "instant" });
+};
+
 SpcFlexCCard.prototype._render = function () {
   if (this._spcRenderFrame != null) {
     return;
@@ -97,6 +109,12 @@ SpcFlexCCard.prototype._render = function () {
     this._spcRenderFrame = null;
     this._spcRenderUsesAnimationFrame = false;
 
+    const navigateToLog = this._spcLogNavigateTop === true && this._activeTab === "logs";
+    this._spcLogNavigateTop = false;
+    for (const key of ["_spcScrollRestoreFrame", "_spcLayoutReleaseFrame"]) {
+      if (this[key] != null && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this[key]);
+      this[key] = null;
+    }
     const scrollPositions = this._captureScrollPositions();
 
     // The base renderer now preserves the connected tab strip on routine updates.
@@ -108,7 +126,8 @@ SpcFlexCCard.prototype._render = function () {
     // replacement custom elements are attached/upgraded. Without this guard,
     // the dashboard briefly reflows and produces a visible vertical jump on
     // every tab, even when the user's scrollTop is restored afterwards.
-    const previousMinHeight = this.style.minHeight;
+    const previousMinHeight = this._spcLayoutOriginalMinHeight ?? this.style.minHeight;
+    this._spcLayoutOriginalMinHeight = previousMinHeight;
     const renderedHeight = this.getBoundingClientRect().height;
     if (renderedHeight > 0) {
       this.style.minHeight = `${renderedHeight}px`;
@@ -124,27 +143,34 @@ SpcFlexCCard.prototype._render = function () {
         tabs.scrollLeft = previousTabsScrollLeft;
       }
     };
-    restoreTabsScroll();
     this._showCardVersion();
-    this._restoreScrollPositions(scrollPositions);
-
-    if (this._spcScrollRestoreFrame != null &&
-        typeof window.cancelAnimationFrame === "function") {
-      window.cancelAnimationFrame(this._spcScrollRestoreFrame);
-    }
-
-    this._spcScrollRestoreFrame = window.requestAnimationFrame?.(() => {
-      this._spcScrollRestoreFrame = null;
+    if (navigateToLog) {
+      this._revealLogNavigation();
+    } else {
       restoreTabsScroll();
       this._restoreScrollPositions(scrollPositions);
+    }
+
+    if (typeof window.requestAnimationFrame !== "function") {
+      this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
+      return;
+    }
+    this._spcScrollRestoreFrame = window.requestAnimationFrame(() => {
+      this._spcScrollRestoreFrame = null;
+      if (!navigateToLog) {
+        restoreTabsScroll();
+        this._restoreScrollPositions(scrollPositions);
+      }
 
       // Release the temporary layout lock only after the replacement DOM has
       // had a frame to settle. Restore scroll once more after releasing it in
       // case the new content legitimately has a different height.
       this.style.minHeight = previousMinHeight;
+      this._spcLayoutOriginalMinHeight = null;
       this._spcLayoutReleaseFrame = window.requestAnimationFrame?.(() => {
         this._spcLayoutReleaseFrame = null;
-        this._restoreScrollPositions(scrollPositions);
+        if (!navigateToLog) this._restoreScrollPositions(scrollPositions);
       }) ?? null;
     }) ?? null;
   };
@@ -189,6 +215,8 @@ SpcFlexCCard.prototype.disconnectedCallback = function () {
     this._spcLayoutReleaseFrame = null;
   }
 
+  this._spcLogNavigateTop = false;
+  this._spcLayoutOriginalMinHeight = null;
   this.style.minHeight = "";
   spcFlexCBaseDisconnectedCallback.call(this);
 };

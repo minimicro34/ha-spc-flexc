@@ -6,6 +6,36 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.5] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.5`
+- SPC FlexC Card: `1.1.3`
+
+### Fixed
+
+- Stop forcibly refocusing replaced native journal selectors, which can reopen the iOS picker after a selection. Retain the existing connected journal DOM, cache, loading animation and ordinary scroll protections.
+- Bound journal controls to the card width, including long ATS, ATP and zone names; keep full option labels.
+- Use the ATS-local ATP sequence for both ATP journals and their shortcuts instead of the global ATP ID. Expose sequence metadata from the existing complete ATS status response on ATP diagnostics, without extra panel requests or entity ID changes.
+- Reveal the active Logs tab and scroll to the card header when a contextual shortcut opens a journal; prevent stale deferred scroll restoration from overriding explicit navigation.
+
+### Changed
+
+- Group zone options by discovered area; compact zone shortcuts with accessible journal icons, including physical tamper zones with valid IDs.
+- Remove redundant leading timestamps from ATP and network log display text when a valid record timestamp exists, preserving the original response; color confirmed ATP success and failure messages by protocol ID, leaving normal closes and unknown messages neutral.
+- Use singular entry counts and milliseconds for sub-second reads. Disable unavailable equipment selectors and suppress the redundant read instruction when no equipment is available.
+
+### Tests
+
+- Added regression coverage for ATP sequence metadata and selection, grouped zones and tamper shortcuts, unavailable equipment, message colors and formatting, and explicit navigation versus routine scroll restoration.
+- Beta 4 hardware/UI testing on SPC4300 firmware 3.16.1 and iPhone: seven journal types were read, access without configured doors was handled safely, cache survived tab/app switches and distinct journal/limit selections, pagination and contextual zone/ATS/ATP shortcuts worked. System read returned 50 of 1,000 records in 8.7 seconds; zone read returned 10 of 250 in 0.6 seconds. Identified native selector reopening, long-label overflow, ATP sequence mismatch and shortcut scroll positioning for this beta.
+- Beta 5 still requires browser and hardware retesting, particularly the ATS 2 / ATP 1 mapping. No physical access reader was available for an access-log read.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.4...v1.1.11-beta.5
+
+---
+
 ## [1.1.11-beta.4] - 2026-11-30
 
 ### Version

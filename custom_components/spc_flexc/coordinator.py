@@ -158,10 +158,18 @@ def _ats_state_from_status(response: dict[str, Any], timezone: tzinfo) -> AtsSta
         event_log_count=_int_value(raw_ats.get("EVENT_LOG_COUNT")),
         updated_at=datetime.now(UTC),
     )
-    for raw_atp in response["atps"]:
+    # Journal commands address paths by their sequence inside the ATS. Use
+    # the explicit field when provided, otherwise the complete panel reply order.
+    for position, raw_atp in enumerate(response["atps"], start=1):
         atp_id = int(raw_atp["ATP_ID"])
+        sequence_id = _int_value(raw_atp.get("ATP_SEQ_ID", position))
         ats.atps[atp_id] = AtpState(
             atp_id=atp_id,
+            sequence_id=(
+                sequence_id
+                if sequence_id is not None and 1 <= sequence_id <= 16
+                else None
+            ),
             name=raw_atp.get("ATP_NAME"),
             uid=_int_value(raw_atp.get("ATP_UID")),
             status=_int_value(raw_atp.get("ATP_STATUS")),

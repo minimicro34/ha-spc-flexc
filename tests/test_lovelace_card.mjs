@@ -279,9 +279,10 @@ function journalCard(Card = cardClass()) {
   card._diagnosticScopeForEntity = card._config.entity;
   card._diagnosticScope = { selected: { config_entry_id: "panel-one" } };
   card._panelEntityIds = () => new Set([card._config.entity]);
-  card._getZones = () => [{ zoneId: 7, name: "TV" }];
+  card._getZones = () => [{ zoneId: 7, areaId: 1, name: "TV" }];
+  card._getAreas = () => [{ id: 1, numericId: 1, name: "Logis" }];
   card._getDoors = () => [];
-  card._getFlexcCommunication = () => [{ id: 2, name: "HA", atps: [{ id: 3, name: "Ethernet" }] }];
+  card._getFlexcCommunication = () => [{ id: 2, name: "HA", atps: [{ id: 3, displayId: 1, sequenceId: 1, name: "Ethernet" }] }];
   card._getMappingGates = () => [];
   card._locale = () => "fr-FR";
   card._render = () => {};
@@ -311,7 +312,7 @@ test("journal rendering and selection do not read automatically", () => {
   state.kind = "atp";
   card._renderLogs();
   assert.equal(state.id, 2);
-  assert.equal(state.atp, 3);
+  assert.equal(state.atp, 1);
   assert.equal(calls, 0);
 });
 
@@ -331,7 +332,7 @@ test("manual journal reads are scoped, single-flight and cached by selection", a
   assert.equal(request.return_response, true);
   assert.equal(request.service_data.config_entry_id, "panel-one");
   assert.equal(request.service_data.id, 2);
-  assert.equal(request.service_data.atp, 3);
+  assert.equal(request.service_data.atp, 1);
   const key = card._logSelection(state).key;
   state.kind = "system";
   resolve({ response: { log: "atp_network", count: 1, total: 1, entries: [{ text: "OK", message_id: 2 }] } });
@@ -497,4 +498,151 @@ test("unchanged journal DOM stays connected while ordinary views still replace c
   Card.testRender.call(card);
   assert.notEqual(current.content, normal);
   assert.equal(replacements, 2);
+});
+
+test("both ATP journals and shortcuts use local sequence, not global ID", async () => {
+  const card = journalCard();
+  card._getFlexcCommunication = () => [
+    { id: 1, name: "SPC Connect", atps: [{ id: 1, displayId: 1, sequenceId: 1, name: "Ethernet" }, { id: 2, displayId: 2, sequenceId: 2, name: "4G" }] },
+    { id: 2, name: "HA", atps: [{ id: 3, displayId: 1, sequenceId: 1, name: "Home Assistant" }] },
+  ];
+  const state = card._logs();
+  for (const kind of ["atp", "atp_network"]) {
+    state.kind = kind; state.id = 2; state.atp = null;
+    let request;
+    card._hass.callWS = async (data) => {
+      request = data.service_data;
+      return { response: { log: kind, total: 0, entries: [] } };
+    };
+    assert.match(card._renderLogs(), /1 — Home Assistant/);
+    assert.doesNotMatch(card._renderLogs(), /3 — Home Assistant/);
+    await card._readPanelLog();
+    assert.equal(request.id, 2);
+    assert.equal(request.atp, 1);
+  }
+  card._atpStateLabel = () => null;
+  card._formatDateTime = () => "";
+  const html = card._renderFlexcCommunication();
+  assert.match(html, /data-spc-log-kind="atp" data-spc-log-id="2" data-spc-log-atp="1"/);
+  assert.match(html, /data-spc-log-kind="atp_network" data-spc-log-id="2" data-spc-log-atp="1"/);
+});
+
+test("zone selection groups by actual area, including tamper zones", () => {
+  const card = journalCard();
+  card._getAreas = () => [{ id: 1, numericId: 1, name: "Logis" }, { id: 2, numericId: 2, name: "Garage <test>" }];
+  card._getZones = () => [{ zoneId: 1, areaId: 1, name: "TV" }, { zoneId: 7, areaId: 1, name: "Siren", zoneType: "tamper" }, { zoneId: 4, areaId: 2, name: "Garage" }];
+  card._logs().kind = "zone";
+  const html = card._renderLogs();
+  assert.match(html, /<optgroup label="Logis">.*1 — TV.*7 — Siren.*<\/optgroup>/);
+  assert.match(html, /<optgroup label="Garage &lt;test&gt;">.*4 — Garage.*<\/optgroup>/);
+  assert.match(card._renderZoneRow(card._getZones()[1]), /data-spc-log-kind="zone" data-spc-log-id="7"/);
+  assert.match(card._renderZoneRow(card._getZones()[1]), /aria-label="Journal de zone"/);
+});
+
+test("missing equipment disables selector and read without redundant instruction", () => {
+  const card = journalCard();
+  card._logs().kind = "access";
+  const html = card._renderLogs();
+  assert.match(html, /data-spc-log-select="id" disabled/);
+  assert.match(html, /data-spc-log-read disabled/);
+  assert.match(html, /Aucun équipement/);
+  assert.doesNotMatch(html, /Sélectionnez un journal et lancez la lecture/);
+});
+
+test("ATP colors use message IDs, display timestamp once, preserve raw response and milliseconds", async () => {
+  const card = journalCard();
+  const state = card._logs();
+  state.kind = "atp";
+  const entry = { time: "2026-11-30T15:45:10+01:00", message_id: 31, text: "30/11/26 15:45:10: Échec polling" };
+  card._hass.callWS = async () => ({ response: { log: "atp", total: 3, entries: [
+    entry, { message_id: 30, text: "Polling OK" }, { message_id: 19, text: "TCP closed" },
+  ] } });
+  await card._readPanelLog();
+  const cache = state.cache.get(card._logSelection(state).key);
+  cache.duration = 23;
+  const html = card._renderLogs();
+  assert.match(html, /class="danger">Échec polling/);
+  assert.match(html, /class="ok">Polling OK/);
+  assert.match(html, /class="">TCP closed/);
+  assert.doesNotMatch(html, /30\/11\/26 15:45:10:/);
+  assert.equal(cache.response.entries[0].text, entry.text);
+  assert.match(html, /23 ms/);
+  cache.response.entries = [entry];
+  assert.match(card._renderLogs(), /1 entrée sur 3/);
+});
+
+test("journal navigation reveals the horizontal tab and scrolls the card header", () => {
+  const card = journalCard();
+  let options;
+  const active = { getBoundingClientRect: () => ({ left: 400, right: 475 }) };
+  const tabs = { scrollLeft: 0, getBoundingClientRect: () => ({ left: 0, right: 320 }), querySelector: () => active };
+  const header = { scrollIntoView: value => { options = value; } };
+  card.querySelector = selector => selector.endsWith(".tabs") ? tabs : selector.endsWith(".header") ? header : null;
+  card._revealLogNavigation();
+  assert.equal(tabs.scrollLeft, 155);
+  assert.equal(options.block, "start");
+});
+
+test("native select is not forcibly refocused after replacement and layout is bounded", () => {
+  const source = read("../frontend/src/spc-flexc-logs.js");
+  assert.doesNotMatch(source, /node\.focus\(/);
+  assert.match(source, /grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(source, /select \{width:100%;min-width:0;box-sizing:border-box/);
+});
+
+test("shortcut navigation skips stale scroll restoration but normal render preserves it", () => {
+  const frames = new Map();
+  let next = 0;
+  const Card = cardClass({ window: {
+    customCards: [],
+    requestAnimationFrame(fn) { frames.set(++next, fn); return next; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+  } });
+  const card = journalCard(Card);
+  card._getAlarmEntity = () => null;
+  card._updateZoneOperatingSummaries = () => {};
+  card._showCardVersion = () => {};
+  card._captureScrollPositions = () => [{ top: 100 }];
+  let restores = 0, reveals = 0;
+  card._restoreScrollPositions = () => { restores++; };
+  card._revealLogNavigation = () => { reveals++; };
+  card.getBoundingClientRect = () => ({ height: 300 });
+  const frame = () => {
+    const current = Array.from(frames.entries());
+    for (const [id, fn] of current) {
+      if (frames.delete(id)) fn();
+    }
+  };
+  card._activeTab = "technical";
+  Card.prototype._render.call(card);
+  frame();
+  assert.equal(restores, 1);
+  card._activeTab = "logs";
+  card._spcLogNavigateTop = true;
+  Card.prototype._render.call(card);
+  // A prior restoration can run before the queued new render; its offsets
+  // must never be applied after the navigation render.
+  frame();
+  assert.equal(reveals, 1);
+  const before = restores;
+  frame(); frame();
+  assert.equal(restores, before);
+  assert.equal(card.style.minHeight, "");
+  Card.prototype._render.call(card);
+  frame(); frame(); frame();
+  assert.ok(restores > before);
+});
+
+test("ATP selection uses backend sequence even if an earlier path is not visible", () => {
+  const card = journalCard();
+  card._getFlexcCommunication = () => [{ id: 1, name: "SPC Connect", atps: [
+    { id: 9, displayId: 1, sequenceId: 2, name: "4G" },
+    { id: 10, displayId: 2, name: "Unknown sequence" },
+  ] }];
+  const state = card._logs();
+  state.kind = "atp";
+  card._renderLogs();
+  assert.equal(state.atp, 2);
+  assert.match(card._renderLogs(), /2 — 4G/);
+  assert.doesNotMatch(card._renderLogs(), /Unknown sequence/);
 });
