@@ -113,7 +113,7 @@ SpcFlexCCard.prototype._renderZoneRow = function (zone) {
       </div>
 
       <div class="zone-main">
-        <div class="zone-name">${this._escapeHtml(zone.name)}</div>
+        <div class="zone-name">${this._escapeHtml(zone.name)} ${this._logShortcut("zone", zone.zoneId)}</div>
         <div class="zone-area">
           ${this._escapeHtml(this._areaName(zone.areaId))}
           ${inhibited ? `<span class="zone-operating-badge zone-inhibited">${this._t("zone.inhibited")}</span>` : ""}
@@ -176,7 +176,7 @@ SpcFlexCCard.prototype._renderDoors = function () {
         <div class="door-card">
           <div class="door-header">
             <div>
-              <div class="door-title">${this._escapeHtml(door.name)}</div>
+              <div class="door-title">${this._escapeHtml(door.name)} ${this._logShortcut("access", door.id)}</div>
               <div class="door-areas">${this._escapeHtml(this._doorAreasLabel(door))}</div>
             </div>
             <ha-icon class="door-icon" icon="mdi:door"></ha-icon>
@@ -276,6 +276,7 @@ SpcFlexCCard.prototype._renderTabs = function () {
   const scopePending = !this._panelEntityIds();
   if (this._activeTab === "outputs" && !hasOutputs && !scopePending) this._activeTab = "system";
 
+  if (this._activeTab === "logs" && !this._hass?.user?.is_admin) this._activeTab = "system";
   const tabs = [
     ["system", this._t("tab.general")],
     ["areas", this._t("tab.areas")],
@@ -283,6 +284,7 @@ SpcFlexCCard.prototype._renderTabs = function () {
     ...(hasDoors ? [["doors", this._t("tab.doors")]] : []),
     ...(hasOutputs || (scopePending && this._activeTab === "outputs") ? [["outputs", this._t("tab.outputs")]] : []),
     ["technical", this._t("tab.system")],
+    ...(this._hass?.user?.is_admin ? [["logs", this._t("logs.tab")]] : []),
   ];
 
   return `<div class="tabs">${tabs.map(([id, label]) => `
@@ -300,6 +302,7 @@ SpcFlexCCard.prototype._renderActiveView = function () {
     case "outputs": return !this._panelEntityIds()
       ? `<div class="empty-state"><ha-icon icon="mdi:progress-clock"></ha-icon><div>${this._t("zone.loading", {}, "Chargement des entités SPC…")}</div></div>`
       : this._renderOutputs();
+    case "logs": return this._hass?.user?.is_admin ? this._renderLogs() : this._renderSystem();
     case "technical": return this._renderTechnicalSystem();
     case "system":
     default: return this._renderSystem();

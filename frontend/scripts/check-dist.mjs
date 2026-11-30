@@ -12,6 +12,7 @@ const [
   communication,
   xbus,
   responsive,
+  logs,
   renderScheduler,
   distribution,
 ] = await Promise.all([
@@ -24,6 +25,7 @@ const [
   readFile("src/spc-flexc-communication.js", "utf8"),
   readFile("src/spc-flexc-xbus.js", "utf8"),
   readFile("src/spc-flexc-responsive.js", "utf8"),
+  readFile("src/spc-flexc-logs.js", "utf8"),
   readFile("src/spc-flexc-render-scheduler.js", "utf8"),
   readFile("../custom_components/spc_flexc/www/ha-spc-flexc-card.js", "utf8"),
 ]);
@@ -32,7 +34,7 @@ const core = coreSource.replace(
   /^const CARD_VERSION = "[^"]+";/,
   `const CARD_VERSION = "${CARD_VERSION}";`
 );
-const source = `${core.trimEnd()}\n\n${outputs.trim()}\n\n${zoneIsolation.trim()}\n\n${zoneGroups.trim()}\n\n${translations.trim()}\n\n${areaCards.trim()}\n\n${communication.trim()}\n\n${xbus.trim()}\n\n${responsive.trim()}\n\n${renderScheduler.trimStart()}`;
+const source = `${core.trimEnd()}\n\n${outputs.trim()}\n\n${zoneIsolation.trim()}\n\n${zoneGroups.trim()}\n\n${translations.trim()}\n\n${areaCards.trim()}\n\n${communication.trim()}\n\n${xbus.trim()}\n\n${responsive.trim()}\n\n${logs.trim()}\n\n${renderScheduler.trimStart()}`;
 
 if (source !== distribution) {
   console.error(

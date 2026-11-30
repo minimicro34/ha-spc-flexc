@@ -17,6 +17,7 @@ const sources = await Promise.all([
   readFile("src/spc-flexc-communication.js", "utf8"),
   readFile("src/spc-flexc-xbus.js", "utf8"),
   readFile("src/spc-flexc-responsive.js", "utf8"),
+  readFile("src/spc-flexc-logs.js", "utf8"),
   readFile("src/spc-flexc-render-scheduler.js", "utf8"),
 ]);
 
@@ -28,7 +29,7 @@ const core = sources[0].replace(
 await mkdir("../custom_components/spc_flexc/www", { recursive: true });
 await writeFile(
   "../custom_components/spc_flexc/www/ha-spc-flexc-card.js",
-  `${core.trimEnd()}\n\n${sources[1].trim()}\n\n${sources[2].trim()}\n\n${sources[3].trim()}\n\n${sources[4].trim()}\n\n${sources[5].trim()}\n\n${sources[6].trim()}\n\n${sources[7].trim()}\n\n${sources[8].trim()}\n\n${sources[9].trimStart()}`,
+  `${core.trimEnd()}\n\n${sources[1].trim()}\n\n${sources[2].trim()}\n\n${sources[3].trim()}\n\n${sources[4].trim()}\n\n${sources[5].trim()}\n\n${sources[6].trim()}\n\n${sources[7].trim()}\n\n${sources[8].trim()}\n\n${sources[9].trim()}\n\n${sources[10].trimStart()}`,
   "utf8"
 );
 

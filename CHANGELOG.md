@@ -6,6 +6,30 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.3] - 2026-11-30
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.3`
+- SPC FlexC Card: `1.1.1`
+
+### Added
+
+- Administrator-only French/English Logs tab for all eight read-only panel journals, with explicit reads and refresh, per-equipment selection, shortcuts from zone, door, ATS and ATP views, progress indicator, local pagination and bounded in-memory results scoped to the selected panel and user.
+- Preserve the panel's original event text; display localized timestamps with seconds, available equipment and user details, and expandable raw record fields. Zone resistance is displayed as an estimate using raw value × 100 Ω, based on SPC4300 3.16.1 web diagnostics; the original value remains accessible.
+
+### Tests
+
+- Added card tests for administrator access, explicit reads, panel selection, single-flight requests, cache isolation, timestamp and resistance formatting, escaping, and discarding responses after a user change.
+
+### Validation
+
+- Previous beta hardware validation on SPC4300 firmware 3.16.1: 13 reads across seven journal types, 2,159 panel records and 89 returned entries; no new FlexC errors observed. Wireless returned an empty journal; access logs were not tested because no physical doors are configured. This validates the backend, not the new card UI.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.2...v1.1.11-beta.3
+
+---
+
 ## [1.1.11-beta.2] - 2026-11-30
 
 ### Version

@@ -269,3 +269,107 @@ test("system health includes active snapshot faults without duplicating event fa
   snapshot.stateObj.state = "unknown";
   assert.equal(card._getSystemDiagnostics().faults.length, 2);
 });
+
+function journalCard() {
+  const Card = cardClass();
+  const card = new Card();
+  card._config = { entity: "alarm_control_panel.spc" };
+  card._hass = { user: { id: "admin", is_admin: true }, locale: { language: "fr" }, config: { time_zone: "Europe/Paris" } };
+  card._diagnosticScopeForEntity = card._config.entity;
+  card._diagnosticScope = { selected: { config_entry_id: "panel-one" } };
+  card._panelEntityIds = () => new Set([card._config.entity]);
+  card._getZones = () => [{ zoneId: 7, name: "TV" }];
+  card._getDoors = () => [];
+  card._getFlexcCommunication = () => [{ id: 2, name: "HA", atps: [{ id: 3, name: "Ethernet" }] }];
+  card._getMappingGates = () => [];
+  card._locale = () => "fr-FR";
+  card._render = () => {};
+  return card;
+}
+
+test("journal tab is administrator-only and requires a resolved panel", () => {
+  const card = journalCard();
+  assert.match(card._renderTabs(), /data-tab="logs"/);
+  assert.equal(card._logScope(), "panel-one");
+  card._hass.user.is_admin = false;
+  assert.doesNotMatch(card._renderTabs(), /data-tab="logs"/);
+  assert.equal(card._logs(), null);
+  card._hass.user.is_admin = true;
+  card._diagnosticScopeForEntity = "alarm_control_panel.other";
+  assert.equal(card._logScope(), null);
+});
+
+test("journal rendering and selection do not read automatically", () => {
+  const card = journalCard();
+  let calls = 0;
+  card._hass.callWS = () => { calls++; };
+  assert.match(card._renderLogs(), /Lire le journal/);
+  const state = card._logs();
+  state.kind = "access";
+  assert.match(card._renderLogs(), /Aucun équipement/);
+  state.kind = "atp";
+  card._renderLogs();
+  assert.equal(state.id, 2);
+  assert.equal(state.atp, 3);
+  assert.equal(calls, 0);
+});
+
+test("manual journal reads are scoped, single-flight and cached by selection", async () => {
+  const card = journalCard();
+  const state = card._logs();
+  state.kind = "atp_network";
+  let request, resolve, calls = 0;
+  card._hass.callWS = (data) => {
+    request = data; calls++;
+    return new Promise((done) => { resolve = done; });
+  };
+  const pending = card._readPanelLog();
+  await card._readPanelLog();
+  assert.equal(calls, 1);
+  assert.equal(request.type, "call_service");
+  assert.equal(request.return_response, true);
+  assert.equal(request.service_data.config_entry_id, "panel-one");
+  assert.equal(request.service_data.id, 2);
+  assert.equal(request.service_data.atp, 3);
+  const key = card._logSelection(state).key;
+  state.kind = "system";
+  resolve({ response: { log: "atp_network", count: 1, total: 1, entries: [{ text: "OK", message_id: 2 }] } });
+  await pending;
+  assert.equal(state.cache.get(key).response.entries[0].text, "OK");
+  assert.equal(state.cache.has(card._logSelection(state).key), false);
+  assert.equal(state.pending, null);
+});
+
+test("zone journal formats resistance, seconds and escapes panel text", async () => {
+  const card = journalCard();
+  const state = card._logs();
+  state.kind = "zone";
+  card._hass.callWS = async () => ({ response: { log: "zone", count: 2, total: 250, entries: [
+    { time: "2026-11-30T13:06:38+01:00", input: 0, resistance: 46, zone_id: 7 },
+    { time: null, input: 1, resistance: 93, text: "<img>" },
+  ] } });
+  await card._readPanelLog();
+  const html = card._renderLogs();
+  assert.match(html, /4,6 kΩ/);
+  assert.match(html, /9,3 kΩ/);
+  assert.match(html, /13:06:38/);
+  assert.match(html, /&lt;img&gt;/);
+  assert.doesNotMatch(html, /<img>/);
+  assert.match(html, /2 entrées sur 250/);
+  state.limit = 10;
+  assert.doesNotMatch(card._renderLogs(), /4,6 kΩ/);
+});
+
+test("journal response is discarded after panel or user changes", async () => {
+  const card = journalCard();
+  let resolve;
+  card._hass.callWS = () => new Promise((done) => { resolve = done; });
+  const old = card._logs();
+  const pending = card._readPanelLog();
+  card._hass.user = { id: "another-admin", is_admin: true };
+  const next = card._logs();
+  resolve({ response: { log: "system", total: 1, entries: [{ text: "private" }] } });
+  await pending;
+  assert.equal(old.cache.size, 0);
+  assert.equal(next.cache.size, 0);
+});
