@@ -88,6 +88,18 @@ SpcFlexCCard.prototype._restoreScrollPositions = function (positions) {
   }
 };
 
+SpcFlexCCard.prototype._revealLogNavigation = function () {
+  const tabs = this.querySelector(":scope > ha-card .tabs");
+  const active = tabs?.querySelector('[data-tab="logs"].active');
+  if (tabs && active) {
+    const strip = tabs.getBoundingClientRect();
+    const button = active.getBoundingClientRect();
+    if (button.right > strip.right) tabs.scrollLeft += button.right - strip.right;
+    else if (button.left < strip.left) tabs.scrollLeft -= strip.left - button.left;
+  }
+  this.querySelector(":scope > ha-card .header")?.scrollIntoView?.({ block: "start", inline: "nearest", behavior: "instant" });
+};
+
 SpcFlexCCard.prototype._render = function () {
   if (this._spcRenderFrame != null) {
     return;
@@ -97,6 +109,8 @@ SpcFlexCCard.prototype._render = function () {
     this._spcRenderFrame = null;
     this._spcRenderUsesAnimationFrame = false;
 
+    const navigateToLog = this._spcLogNavigateTop === true && this._activeTab === "logs";
+    this._spcLogNavigateTop = false;
     const scrollPositions = this._captureScrollPositions();
 
     // The base renderer now preserves the connected tab strip on routine updates.
@@ -124,9 +138,15 @@ SpcFlexCCard.prototype._render = function () {
         tabs.scrollLeft = previousTabsScrollLeft;
       }
     };
-    restoreTabsScroll();
     this._showCardVersion();
-    this._restoreScrollPositions(scrollPositions);
+    if (navigateToLog) {
+      this._revealLogNavigation();
+    } else {
+      if (!navigateToLog) {
+        restoreTabsScroll();
+        this._restoreScrollPositions(scrollPositions);
+      }
+    }
 
     if (this._spcScrollRestoreFrame != null &&
         typeof window.cancelAnimationFrame === "function") {
@@ -144,7 +164,7 @@ SpcFlexCCard.prototype._render = function () {
       this.style.minHeight = previousMinHeight;
       this._spcLayoutReleaseFrame = window.requestAnimationFrame?.(() => {
         this._spcLayoutReleaseFrame = null;
-        this._restoreScrollPositions(scrollPositions);
+        if (!navigateToLog) this._restoreScrollPositions(scrollPositions);
       }) ?? null;
     }) ?? null;
   };
@@ -189,6 +209,7 @@ SpcFlexCCard.prototype.disconnectedCallback = function () {
     this._spcLayoutReleaseFrame = null;
   }
 
+  this._spcLogNavigateTop = false;
   this.style.minHeight = "";
   spcFlexCBaseDisconnectedCallback.call(this);
 };
