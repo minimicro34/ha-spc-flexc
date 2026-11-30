@@ -78,6 +78,7 @@ def test_ats_and_atp_sensors() -> None:
             1: AtpState(
                 atp_id=1,
                 name="Ethernet",
+                sequence_id=1,
                 connect_state=16,
                 last_tx_ok_timestamp=stamp,
             ),
@@ -90,6 +91,7 @@ def test_ats_and_atp_sensors() -> None:
     assert active.native_value == "Ethernet"
     assert last_tx.available is True
     assert last_tx.native_value == stamp
+    assert last_tx.extra_state_attributes == {"atp_sequence_id": 1}
     coordinator.data.ats[2].atps[1].name = None
     assert active.native_value == "ATP 1"
     coordinator.data.ats[2].atps[1].connect_state = 0
@@ -98,6 +100,7 @@ def test_ats_and_atp_sensors() -> None:
     assert active.available is False
     assert active.native_value is None
     assert last_tx.available is False
+    assert last_tx.extra_state_attributes == {}
     assert last_tx.native_value is None
 
 
