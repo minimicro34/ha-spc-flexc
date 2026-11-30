@@ -1289,6 +1289,8 @@ class SpcFlexCCard extends HTMLElement {
       const ats = ensureAts(atsId);
       const atp = ensureAtp(ats, atpId);
       atp.entities.push(item);
+      const sequence = Number(stateObj.attributes?.atp_sequence_id);
+      if (Number.isInteger(sequence) && sequence >= 1 && sequence <= 16) atp.sequenceId = sequence;
 
       const parsedName = atpNameFromFriendly(friendlyName(item), atpId);
       if (parsedName && !atp.name) atp.name = parsedName;
@@ -1322,7 +1324,7 @@ class SpcFlexCCard extends HTMLElement {
         const activePath = normalizePath(ats.activePath);
 
         rawAtps.forEach((atp, index) => {
-          atp.displayId = index + 1;
+          atp.displayId = atp.sequenceId ?? index + 1;
 
           if (!activePath) return;
 
