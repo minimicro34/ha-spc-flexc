@@ -1,0 +1,55 @@
+name: "Feature request"
+description: "Suggest a new feature or an improvement to the integration."
+title: "[Feature]: "
+labels:
+  - "enhancement"
+body:
+  - type: "markdown"
+    attributes:
+      value: "Check existing issues before submitting. Review and redact all logs, diagnostics and screenshots. Never share AES keys, command credentials, PINs, panel addresses, serial numbers, installation names, user identities, zone names, floor plans or security configuration. Do not post raw FlexC payloads. Report security vulnerabilities privately according to [SECURITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/main/SECURITY.md)."
+  - type: "textarea"
+    id: "feature"
+    attributes:
+      label: "Describe the feature or improvement"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "problem"
+    attributes:
+      label: "What problem would this solve?"
+    validations:
+      required: true
+  - type: "textarea"
+    id: "solution"
+    attributes:
+      label: "Proposed solution"
+    validations:
+      required: false
+  - type: "textarea"
+    id: "alternatives"
+    attributes:
+      label: "Alternatives considered"
+    validations:
+      required: false
+  - type: "input"
+    id: "device"
+    attributes:
+      label: "Relevant device / firmware or service context"
+      description: "If applicable."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Additional context / screenshots"
+    validations:
+      required: false
+  - type: "checkboxes"
+    id: "confirmation"
+    attributes:
+      label: "Before submitting"
+      options:
+        - label: "I have checked existing issues."
+          required: true
+        - label: "I have removed sensitive information from everything I am sharing."
+          required: true
