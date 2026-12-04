@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Documentation and troubleshooting"
+    url: "https://github.com/minimicro34/ha-spc-flexc#troubleshooting"
+    about: "Read the documentation before opening an issue."
+  - name: "Questions and community support"
+    url: "https://github.com/minimicro34/ha-spc-flexc/discussions"
+    about: "Ask questions, get configuration help and share your experience."

@@ -1,0 +1,103 @@
+name: "Device / compatibility report"
+description: "Report device or service compatibility for SPC FlexC."
+title: "[Device]: "
+labels:
+  - "compatibility"
+body:
+  - type: "markdown"
+    attributes:
+      value: "Check existing issues before submitting. Review and redact all logs, diagnostics and screenshots. Never share AES keys, command credentials, PINs, panel addresses, serial numbers, installation names, user identities, zone names, floor plans or security configuration. Do not post raw FlexC payloads. Report security vulnerabilities privately according to [SECURITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/main/SECURITY.md)."
+  - type: "input"
+    id: "ha_version"
+    attributes:
+      label: "Home Assistant version"
+    validations:
+      required: true
+  - type: "input"
+    id: "integration_version"
+    attributes:
+      label: "Integration version"
+    validations:
+      required: true
+  - type: "input"
+    id: "model"
+    attributes:
+      label: "SPC panel model"
+    validations:
+      required: true
+  - type: "input"
+    id: "firmware"
+    attributes:
+      label: "Panel firmware version"
+      description: "Enter Unknown if you cannot determine the version."
+    validations:
+      required: true
+  - type: "dropdown"
+    id: "status"
+    attributes:
+      label: "Compatibility status"
+      options:
+        - "Fully working"
+        - "Partially working"
+        - "Not working"
+    validations:
+      required: true
+  - type: "dropdown"
+    id: "working"
+    attributes:
+      label: "Working features"
+      options:
+        - "FlexC connection"
+        - "Areas"
+        - "Zones"
+        - "Outputs"
+        - "Doors"
+        - "X-BUS"
+        - "Diagnostics"
+        - "Lovelace card"
+      multiple: true
+    validations:
+      required: false
+  - type: "textarea"
+    id: "missing"
+    attributes:
+      label: "Missing or incorrect features"
+      description: "Describe missing, incorrect or untested features."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "context"
+    attributes:
+      label: "Technical context"
+      description: "Describe the affected component, anonymized event ID or error code, and whether the panel reports the same behavior. Do not trigger an alarm or change security settings just to reproduce."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "diagnostics"
+    attributes:
+      label: "Diagnostics"
+      description: "Settings → Devices & services → SPC FlexC → ⋮ → Download diagnostics, if available. Review and redact before attaching. If unavailable, explain why."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "logs"
+    attributes:
+      label: "Relevant logs"
+      description: "Paste relevant redacted Home Assistant logs."
+    validations:
+      required: false
+  - type: "textarea"
+    id: "additional"
+    attributes:
+      label: "Additional information"
+    validations:
+      required: false
+  - type: "checkboxes"
+    id: "confirmation"
+    attributes:
+      label: "Before submitting"
+      options:
+        - label: "I have checked existing issues."
+          required: true
+        - label: "I have removed sensitive information from everything I am sharing."
+          required: true
