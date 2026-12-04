@@ -227,28 +227,36 @@ class DoorState:
     momentary_allowed: bool | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     updated_at: datetime | None = None
-    # From GET_DOOR_CONFIG (read once at discovery): seconds the lock is
-    # released after a granted entry, and the ATTRIB bits that say whether the
-    # door contact (DPS) and exit button (DRS) are normally open and whether
-    # the exit button is ignored. None until the configuration is read.
+    # From GET_DOOR_CONFIG, read once per door after discovery. None until a
+    # valid reply has been read (config_read): seconds the lock is released
+    # after a granted entry, and the ATTRIB bits that say whether the door
+    # contact (DPS) and the exit button (DRS) are normally open and whether
+    # the exit button is ignored.
+    config_read: bool = False
     granted_time: int | None = None
     dps_normally_open: bool | None = None
     drs_normally_open: bool | None = None
     drs_ignored: bool | None = None
-    # Last access event for this door (3000-3003), as the event gives it.
+    # Door position from the last 3010/3011 event (True = opened). Only used
+    # while the contact type is unknown; never written into dps_input.
+    door_open_event: bool | None = None
+    # Last access event for this door (3000-3003) since Home Assistant
+    # started, with the SPC user number only.
     last_access_event: int | None = None
     last_access_at: datetime | None = None
     last_access_user_id: int | None = None
 
     def keep_from(self, previous: "DoorState | None") -> None:
-        """Carry over what DOOR_STATUS does not report: configuration, last access."""
+        """Carry over what DOOR_STATUS does not report: configuration, events."""
         if previous is None:
             return
         for name in (
+            "config_read",
             "granted_time",
             "dps_normally_open",
             "drs_normally_open",
             "drs_ignored",
+            "door_open_event",
             "last_access_event",
             "last_access_at",
             "last_access_user_id",
@@ -257,15 +265,16 @@ class DoorState:
 
     @property
     def door_is_open(self) -> bool | None:
-        """Whether the door is open: DPS_INPUT against the contact's rest state.
+        """Whether the door is open.
 
-        DPS_INPUT is the contact (1 = open contact); on a normally-open
-        contact that means the door is closed. Until the configuration is
-        read the contact is taken as normally closed, the common case.
+        DPS_INPUT is the contact (1 = open contact); what it means depends on
+        the contact type in the door configuration. While that is unknown the
+        polled contact is not interpreted: only an explicit 3010/3011 event
+        gives the position.
         """
-        if self.dps_input is None:
-            return None
-        return (self.dps_input != 0) != bool(self.dps_normally_open)
+        if self.dps_normally_open is not None and self.dps_input is not None:
+            return (self.dps_input != 0) != self.dps_normally_open
+        return self.door_open_event
 
     @property
     def exit_button_pressed(self) -> bool | None:
@@ -276,6 +285,25 @@ class DoorState:
         if self.drs_input is None or self.drs_normally_open is None or self.drs_ignored:
             return None
         return (self.drs_input != 0) != self.drs_normally_open
+
+    def effective_state(self) -> tuple[Any, ...]:
+        """What the door entities show, to detect changes beyond the raw reply."""
+        return (
+            self.status,
+            self.mode,
+            self.dps_input,
+            self.drs_input,
+            self.door_is_open,
+            self.exit_button_pressed,
+            self.normal_allowed,
+            self.lock_allowed,
+            self.unlock_allowed,
+            self.momentary_allowed,
+            self.drs_ignored,
+            self.last_access_event,
+            self.last_access_at,
+            self.last_access_user_id,
+        )
 
 
 @dataclass
