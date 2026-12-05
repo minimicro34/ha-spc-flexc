@@ -1,8 +1,7 @@
 ruff
 pytest
 pytest-cov
-pytest-homeassistant-custom-component
-pytest<9
+pytest-homeassistant>=2026.11.0
 mypy
 types-python-dateutil
 pycryptodome

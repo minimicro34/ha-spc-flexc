@@ -1,0 +1,168 @@
+name: Home Assistant compatibility
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/compatibility.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '30 6 * * 4'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ha-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install packaging
+      - name: Discover matching Home Assistant and pytest plugin releases
+        id: versions
+        shell: bash
+        run: |
+          python - <<'PY'
+          import concurrent.futures
+          import json
+          import os
+          import sys
+          import urllib.request
+          from packaging.requirements import Requirement
+          from packaging.version import Version
+          from packaging.specifiers import SpecifierSet
+
+          plugin = "pytest-homeassistant"
+          def metadata(project, version=None):
+              suffix = f"/{version}" if version else ""
+              with urllib.request.urlopen(
+                  f"https://pypi.org/pypi/{project}{suffix}/json", timeout=30
+              ) as response:
+                  return json.load(response)
+
+          def versions(project):
+              return sorted(
+                  (Version(v) for v, files in metadata(project)["releases"].items()
+                   if any(not f.get("yanked", False) for f in files)),
+                  reverse=True,
+              )
+
+          ha_versions = versions("homeassistant")
+          stable = [v for v in ha_versions if not v.is_prerelease and not v.is_devrelease]
+          latest = stable[0]
+          previous = next(v for v in stable if v.release[:2] < latest.release[:2])
+          beta = next((v for v in ha_versions if v.is_prerelease
+                       and not v.is_devrelease and v.release[:2] > latest.release[:2]), None)
+          targets = [("stable", latest), ("previous", previous), ("beta", beta)]
+          wanted = {v for _, v in targets if v is not None}
+          candidates = [v for v in versions(plugin) if v >= Version("2026.11.0")]
+
+          def inspect(v):
+              info = metadata(plugin, v)["info"]
+              if not SpecifierSet(info.get("requires_python") or "").contains(".".join(map(str, sys.version_info[:3]))):
+                  return None
+              for raw in info.get("requires_dist") or []:
+                  req = Requirement(raw)
+                  if req.name.lower().replace("_", "-") != "homeassistant":
+                      continue
+                  if req.specifier.contains(v, prereleases=True):
+                      return v, v
+              return None
+
+          matches = {}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              for start in range(0, len(candidates), 16):
+                  for result in pool.map(inspect, candidates[start:start+16]):
+                      if result:
+                          matches.setdefault(*result)
+                  if wanted <= matches.keys():
+                      break
+
+          # Retain the newest published compatible stable pair as a baseline.
+          baseline = max((v for v in matches if not v.is_prerelease), default=None)
+          if baseline is not None and baseline not in wanted:
+              targets.append(("baseline", baseline))
+          rows = []
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("### Home Assistant compatibility targets\n\n")
+              for channel, ha in targets:
+                  match = matches.get(ha)
+                  reason = ("No upcoming prerelease published" if ha is None else
+                            "No matching Python 3.14 pytest plugin within project constraints")
+                  if match is None:
+                      summary.write(f"- {channel}: {ha or 'N/A'} — NOT TESTED: {reason}\n")
+                      print(f"::warning::{channel}: {ha or 'N/A'} — {reason}")
+                  else:
+                      summary.write(f"- {channel}: HA {ha}, plugin {match}\n")
+                  rows.append({"channel": channel, "ha": str(ha or "unavailable"),
+                               "plugin": str(match or ""), "reason": reason if not match else ""})
+          if not any(row["plugin"] for row in rows):
+              raise SystemExit("No compatible test environment discovered")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("matrix=" + json.dumps({"include": rows}) + "\n")
+          PY
+
+  compatibility:
+    needs: discover
+    name: HA ${{ matrix.channel }} (${{ matrix.ha }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - name: Report unavailable test environment
+        if: matrix.plugin == ''
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          REASON: ${{ matrix.reason }}
+          HA_VERSION: ${{ matrix.ha }}
+        run: |
+          echo "NOT TESTED: $CHANNEL ($HA_VERSION): $REASON" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Environment not tested: $CHANNEL ($HA_VERSION): $REASON"
+      - uses: actions/checkout@v7
+        if: matrix.plugin != ''
+      - uses: actions/setup-python@v7
+        if: matrix.plugin != ''
+        with:
+          python-version: '3.14'
+      - name: Install exact matching test environment
+        if: matrix.plugin != ''
+        env:
+          HA_VERSION: ${{ matrix.ha }}
+          PLUGIN_VERSION: ${{ matrix.plugin }}
+        run: |
+          python -m pip install -r requirements_dev.txt "homeassistant==$HA_VERSION" "pytest-homeassistant==$PLUGIN_VERSION"
+          python -m pip check
+          python - <<'PY'
+          import os
+          import sys
+          from importlib.metadata import version
+          from packaging.version import Version
+          ha = version("homeassistant")
+          plugin = version("pytest-homeassistant")
+          assert Version(ha) == Version(os.environ["HA_VERSION"])
+          assert Version(plugin) == Version(os.environ["PLUGIN_VERSION"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"Python {sys.version.split()[0]}, HA {ha}, pytest plugin {plugin}\n\n")
+          PY
+      - name: Run Python compatibility tests
+        if: matrix.plugin != ''
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pytest -ra -W default::DeprecationWarning 2>&1 | tee compatibility.log
+      - name: Preserve test results
+        if: always() && matrix.plugin != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: compatibility-${{ matrix.channel }}
+          path: compatibility.log
+          retention-days: 7
+          if-no-files-found: ignore
