@@ -31,6 +31,11 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Door backend regression tests and real-panel validation on SPC4300 firmware 3.14.1 by ToFinToFun (#35).
 - CI, HACS and Hassfest passed for the Lovelace changes (#39). Further physical door and card validation is pending.
 
+### Contributors
+
+- Special thanks to [@ToFinToFun](https://github.com/ToFinToFun) for the door contact, exit button and last access implementation, extensive regression tests, real-world SPC panel validation and Swedish translation improvements ([#34](https://github.com/minimicro34/ha-spc-flexc/pull/34), [#35](https://github.com/minimicro34/ha-spc-flexc/pull/35)).
+- Thanks to [@indigo2gm](https://github.com/indigo2gm) for his continued review and improvement of the Italian translations ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)).
+
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.6...v1.1.11-beta.7
 
 ---
