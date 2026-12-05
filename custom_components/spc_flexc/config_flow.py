@@ -103,7 +103,7 @@ class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_config_schema(),
+            data_schema=_config_schema(),  # type: ignore[arg-type]
         )
 
     async def async_step_reconfigure(
@@ -127,7 +127,7 @@ class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_config_schema(dict(entry.data)),
+            data_schema=_config_schema(dict(entry.data)),  # type: ignore[arg-type]
         )
 
 
@@ -146,7 +146,7 @@ class SpcFlexCOptionsFlow(config_entries.OptionsFlow):
             except ValueError:
                 return self.async_show_form(
                     step_id="init",
-                    data_schema=self._schema(user_input.get(CONF_USER_ALIASES, "")),
+                    data_schema=self._schema(user_input.get(CONF_USER_ALIASES, "")),  # type: ignore[arg-type]
                     errors={"base": "invalid_aliases"},
                 )
             return self.async_create_entry(
@@ -157,7 +157,10 @@ class SpcFlexCOptionsFlow(config_entries.OptionsFlow):
         default = "\n".join(
             f"{user_id}={name}" for user_id, name in sorted(existing.items())
         )
-        return self.async_show_form(step_id="init", data_schema=self._schema(default))
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self._schema(default),  # type: ignore[arg-type]
+        )
 
     @staticmethod
     def _schema(default: str) -> vol.Schema:
