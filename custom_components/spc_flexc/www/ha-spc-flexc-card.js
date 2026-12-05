@@ -5338,7 +5338,7 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "logs.limit": "Limite",
     "logs.refresh": "Aggiorna",
     "logs.read": "Leggi storico",
-    "logs.limit_hint": "La centrale invia sempre lo storico completo; il limite riduce soltanto il numero di voci restituite.",
+    "logs.limit_hint": "La centrale invia sempre lo storico completo; il parametro limite limita gli eventi restituiti.",
     "logs.none": "Nessun dispositivo disponibile per questo storico.",
     "logs.busy": "Lettura in corso…",
     "logs.failed": "Lettura non riuscita",
