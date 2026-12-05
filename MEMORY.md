@@ -109,3 +109,13 @@ Preserve the existing signed release process and GPG signing.
 The integration and bundled card are released together.
 
 Wait for all applicable pull request checks before merging, including documentation-only changes.
+
+## Home Assistant compatibility baseline (2026-12-05)
+
+Official `pytest-homeassistant` replaces the former community test plugin.
+Python 3.14; HA 2026.11.3 and 2026.12.0: 558 tests passed on each.
+Normal CI coverage: 92%; minimum remains 80%.
+Next beta: NOT TESTED (no matching prerelease environment).
+Weekly matrix: Thursday 06:30 UTC, plus manual and applicable PR runs.
+Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings: HA HTTP server and backoff (5 on 2026.11.3, 11 on 2026.12.0).
+Automated compatibility does not replace hardware validation or establish a minimum supported HA version.
