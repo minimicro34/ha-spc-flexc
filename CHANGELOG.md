@@ -6,9 +6,34 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.7] - 2026-12-05
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.7`
+- SPC FlexC Card: `1.1.5`
+
 ### Added
 
 - Door position, exit button and last access for each access-control door, additive to the existing door entities. The contact and exit-button types (normally open/closed, ignored exit button) are read once per door in the background with `CMD_GET_DOOR_CONFIG`; while they are unknown the position comes only from events `3010`/`3011`. The last access (`3000`–`3003`) is session-only, keeps the SPC user number and shows the configured user alias. Door buttons follow the panel's `*_ALLOWED` flags.
+
+- Display door position, exit button and last access in the Lovelace card, including the configured alias or user number and reception timestamp. Disable unavailable door commands while retaining confirmation and panel scoping.
+- Add door information translations in French, English, Italian and Swedish.
+
+### Changed
+
+- Refine Swedish card translations following native-speaker review (#34).
+- Clarify the Italian log limit description in the service and card following Luca's feedback (#15).
+- Add Home Assistant compatibility testing workflow and update development configuration (#38).
+
+### Tests
+
+- Door backend regression tests and real-panel validation on SPC4300 firmware 3.14.1 by ToFinToFun (#35).
+- CI, HACS and Hassfest passed for the Lovelace changes (#39). Further physical door and card validation is pending.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.6...v1.1.11-beta.7
+
+---
 
 ## [1.1.11-beta.6] - 2026-11-30
 
