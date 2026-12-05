@@ -138,6 +138,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_GET_LOG,
         get_log,
-        schema=GET_LOG_SCHEMA,
+        schema=GET_LOG_SCHEMA,  # type: ignore[arg-type]
         supports_response=SupportsResponse.ONLY,
     )

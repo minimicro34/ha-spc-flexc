@@ -2,12 +2,11 @@
 
 from unittest.mock import AsyncMock, patch
 
-import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.spc_flexc.const import (
     CONF_COMMAND_PASSWORD,
@@ -34,7 +33,6 @@ NEW_DATA = {
 }
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_user_flow(hass: HomeAssistant) -> None:
     """Test the initial user config flow without opening a real FlexC socket."""
     result = await hass.config_entries.flow.async_init(
@@ -61,7 +59,6 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     assert result["result"].unique_id is None
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_duplicate_host_aborts(hass: HomeAssistant) -> None:
     """Test that an already configured SPC host is rejected."""
     entry = MockConfigEntry(
@@ -86,7 +83,6 @@ async def test_duplicate_host_aborts(hass: HomeAssistant) -> None:
     assert result["reason"] == "already_configured"
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_reconfigure_flow(hass: HomeAssistant) -> None:
     """Test updating all SPC FlexC connection settings."""
     entry = MockConfigEntry(
@@ -119,7 +115,6 @@ async def test_reconfigure_flow(hass: HomeAssistant) -> None:
     assert entry.unique_id == "SPC12345678"
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_reconfigure_duplicate_host_aborts(
     hass: HomeAssistant,
 ) -> None:
@@ -166,7 +161,6 @@ async def test_reconfigure_duplicate_host_aborts(
     assert first_entry.unique_id == "SPC12345678"
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_options_user_aliases(hass: HomeAssistant) -> None:
     """User aliases are saved independently of SPC connection credentials."""
     entry = MockConfigEntry(
@@ -195,7 +189,6 @@ async def test_options_user_aliases(hass: HomeAssistant) -> None:
     assert alias_field.default() == "1=Nicolas\n9995=Home Assistant"
 
 
-@pytest.mark.usefixtures("enable_custom_integrations")
 async def test_options_reject_invalid_aliases(hass: HomeAssistant) -> None:
     """Reject invalid user IDs without saving any options."""
     entry = MockConfigEntry(

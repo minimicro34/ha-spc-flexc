@@ -12,6 +12,7 @@ from homeassistant.components.alarm_control_panel import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -479,9 +480,9 @@ class SpcPanelAlarmControlPanel(
 
         self._attr_name = "Alarm"
         self._attr_unique_id = f"{coordinator.entry.entry_id}_panel_alarm"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, str(serial))},
-        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, str(serial))},
+        )
 
     @property
     def available(self) -> bool:
