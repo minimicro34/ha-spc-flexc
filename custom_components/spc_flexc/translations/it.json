@@ -213,7 +213,7 @@
   "services": {
     "get_log": {
       "name": "Leggi storico della centrale",
-      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo; il limite riduce soltanto il numero di voci restituite.",
+      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo; il parametro limite limita gli eventi restituiti.",
       "fields": {
         "config_entry_id": {
           "name": "Centrale",
