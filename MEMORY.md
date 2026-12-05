@@ -1,0 +1,111 @@
+# Technical memory
+
+This document records public implementation constraints, technical decisions and known limitations.
+
+Baseline: integration version 1.1.11-beta.6, reviewed on 2026-12-05.
+
+## State management
+
+SPC is authoritative for alarm and equipment states. Home Assistant and the bundled card must reflect those states rather than assume that a requested action succeeded.
+
+Keep the following concepts independent:
+
+- Physical detector state.
+- Tamper and trouble conditions.
+- Inhibition and isolation.
+- Current alarm state.
+- Historical event observations.
+
+A normal detector state must not automatically clear an independent latched fault.
+
+Historical event classifications must not be interpreted as persistent alarm states.
+
+Missing optional information must not be interpreted as proof that hardware is absent or that a fault has cleared.
+
+## Command safety
+
+Preserve the existing capability checks, arming prechecks and resulting-state verification.
+
+Global arming coordinates individual area operations and is not atomic.
+
+A communication timeout does not establish whether a command was executed.
+
+Never blindly replay a state-changing command.
+
+Review the current implementation and regression tests before modifying command recovery behavior.
+
+## Hardware compatibility
+
+Panel models, firmware versions and installed peripherals differ.
+
+Do not assign unsupported meanings to unknown hardware or undocumented fields.
+
+Use generic device identification when reliable identification is unavailable.
+
+Maintain a clear distinction between implemented support, automated regression coverage and real-panel validation.
+
+## Frontend architecture
+
+The bundled card is maintained in this repository.
+
+- Canonical sources: `frontend/src/`.
+- Build configuration: `frontend/scripts/`.
+- Generated distribution: `custom_components/spc_flexc/www/ha-spc-flexc-card.js`.
+
+The former standalone card repository is historical.
+
+Preserve idempotent resource registration, migration compatibility and cache busting.
+
+Avoid recreating stable DOM elements during routine Home Assistant state updates. Preserve navigation and horizontal scroll position.
+
+Responsive layouts must use the available card width.
+
+## Panel journals
+
+Panel journal access is administrator-only.
+
+Journal reads are explicit user operations, not automatic dashboard polling.
+
+Preserve backend authorization, per-panel isolation and existing concurrency restrictions.
+
+Journal results must not be persisted in browser storage or Home Assistant entities.
+
+Panel-provided text may contain sensitive information even when structured fields have been sanitized.
+
+## Diagnostics and privacy
+
+The diagnostics export uses aggregate information rather than raw event payloads.
+
+Preserve this privacy boundary when adding diagnostic fields.
+
+Review diagnostic exports, screenshots, logs and test fixtures before publication.
+
+Private technical research and non-public source material must remain outside the public repository.
+
+## Validation
+
+`make check` includes Python validation and bundled card regression tests.
+
+`make coverage` is separate and must also pass.
+
+The minimum coverage threshold is 80%.
+
+Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes.
+
+## Documentation maintenance
+
+The README and CONTRIBUTING documentation currently describe command retry constraints differently.
+
+Reconcile these descriptions against the current implementation and regression tests before changing command recovery behavior.
+
+The existing `docs/EVENT_TABLE.md` remains the reference for published event documentation.
+
+Additional protocol documentation requires explicit maintainer approval.
+
+## Release continuity
+
+Preserve the existing signed release process and GPG signing.
+
+The integration and bundled card are released together.
+
+Wait for all applicable pull request checks before merging, including documentation-only changes.
