@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.1.4";
+const CARD_VERSION = "1.1.5";
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -1851,6 +1851,9 @@ class SpcFlexCCard extends HTMLElement {
           status: null,
           mode: null,
           buttons: {},
+          contact: null,
+          exitButton: null,
+          lastAccess: null,
         });
       }
 
@@ -1866,6 +1869,12 @@ class SpcFlexCCard extends HTMLElement {
 
       const attrs = stateObj?.attributes || {};
       const uniqueId = String(registryEntry?.unique_id || "");
+      const info = uniqueId.match(/_door_(\d+)_(door_open|door_exit_button|last_access)$/);
+      if (info) {
+        const door = ensureDoor(info[1]);
+        door[{door_open: "contact", door_exit_button: "exitButton", last_access: "lastAccess"}[info[2]]] = stateObj;
+        continue;
+      }
       let doorId = attrs.door_id;
       let match = uniqueId.match(/_door_(\d+)_(status|mode)$/);
 
@@ -1919,6 +1928,7 @@ class SpcFlexCCard extends HTMLElement {
         (door) =>
           door.status !== null ||
           door.mode !== null ||
+          door.contact || door.exitButton || door.lastAccess ||
           Object.keys(door.buttons).length
       )
       .map((door) => ({
@@ -1974,6 +1984,7 @@ class SpcFlexCCard extends HTMLElement {
       <button
         type="button"
         class="control-button door-control${primary ? " primary" : ""}"
+        ${this._doorButtonAvailable(entityId) ? "" : "disabled"}
         data-door-entity="${this._escapeHtml(entityId)}"
         data-door-name="${this._escapeHtml(door.name)}"
         data-door-action="${this._escapeHtml(label)}"
@@ -1982,6 +1993,23 @@ class SpcFlexCCard extends HTMLElement {
         <span>${this._escapeHtml(label)}</span>
       </button>
     `;
+  }
+
+  _doorButtonAvailable(entityId) {
+    const state = this._hass?.states?.[entityId]?.state;
+    return state != null && state !== "unavailable";
+  }
+
+  _renderDoorInfo(state, label, binary = false) {
+    if (!state) return "";
+    const value = binary && ["on", "off"].includes(state.state)
+      ? this._t(`door.${label}.${state.state}`)
+      : state.state === "unavailable" || state.state === "unknown"
+        ? this._t("door." + state.state)
+        : this._t("door.event." + state.state);
+    const attrs = state.attributes || {};
+    const detail = binary ? "" : [attrs.user_display_name || attrs.user_id, attrs.received_at ? new Date(attrs.received_at).toLocaleString() : null].filter(v => v != null).join(" · ");
+    return `<div class="door-state-card"><div class="door-state-label">${this._t("door." + label)}</div><div class="door-state-value">${this._escapeHtml(value)}</div>${detail ? `<div class="door-areas">${this._escapeHtml(detail)}</div>` : ""}</div>`;
   }
 
   _renderDoors() {
@@ -2019,6 +2047,9 @@ class SpcFlexCCard extends HTMLElement {
                     <div class="door-state-label">${this._t("door.mode")}</div>
                     <div class="door-state-value">${this._escapeHtml(door.mode ?? "—")}</div>
                   </div>
+                  ${this._renderDoorInfo(door.contact, "contact", true)}
+                  ${this._renderDoorInfo(door.exitButton, "exit", true)}
+                  ${this._renderDoorInfo(door.lastAccess, "last_access")}
                 </div>
 
                 ${
@@ -2076,7 +2107,7 @@ class SpcFlexCCard extends HTMLElement {
   }
 
   async _callDoorButton(entityId, doorName, actionLabel) {
-    if (!this._hass || !entityId) {
+    if (!this._hass || !entityId || !this._doorButtonAvailable(entityId)) {
       return;
     }
 
@@ -2097,7 +2128,7 @@ class SpcFlexCCard extends HTMLElement {
       return;
     }
 
-    if (!this._panelEntityIds()?.has(entityId)) return;
+    if (!this._panelEntityIds()?.has(entityId) || !this._doorButtonAvailable(entityId)) return;
 
     await this._hass.callService(
       "button",
@@ -4745,6 +4776,19 @@ SpcFlexCCard.prototype._render = function () {
 
 const SPC_FLEXC_CARD_TRANSLATIONS = {
   fr: {
+    "door.contact": "Position de la porte",
+    "door.contact.on": "Ouverte",
+    "door.contact.off": "Fermée",
+    "door.exit": "Bouton de sortie",
+    "door.exit.on": "Appuyé",
+    "door.exit.off": "Relâché",
+    "door.last_access": "Dernier accès",
+    "door.unknown": "Inconnu",
+    "door.unavailable": "Indisponible",
+    "door.event.entry_granted": "Entrée autorisée",
+    "door.event.entry_denied": "Entrée refusée",
+    "door.event.exit_granted": "Sortie autorisée",
+    "door.event.exit_denied": "Sortie refusée",
     "xbus.model.keypad": "Clavier SPC",
     "xbus.model.comfort_keypad": "Clavier confort SPC",
     "xbus.model.spce650": "Transpondeur E/S SPCE650",
@@ -4996,6 +5040,19 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Les secteurs sont récupérés depuis l'entité d'alarme. Les détecteurs SPC sont découverts automatiquement parmi les binary_sensor possédant les attributs zone_id, area_id et spc_zone_type. Les diagnostics et informations techniques sont rattachés à la même intégration via les registres Home Assistant quand ceux-ci sont disponibles.",
   },
   en: {
+    "door.contact": "Door position",
+    "door.contact.on": "Open",
+    "door.contact.off": "Closed",
+    "door.exit": "Exit button",
+    "door.exit.on": "Pressed",
+    "door.exit.off": "Released",
+    "door.last_access": "Last access",
+    "door.unknown": "Unknown",
+    "door.unavailable": "Unavailable",
+    "door.event.entry_granted": "Entry granted",
+    "door.event.entry_denied": "Entry denied",
+    "door.event.exit_granted": "Exit granted",
+    "door.event.exit_denied": "Exit denied",
     "xbus.model.keypad": "SPC Keypad",
     "xbus.model.comfort_keypad": "SPC Comfort Keypad",
     "xbus.model.spce650": "SPCE650",
@@ -5247,6 +5304,19 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Areas are read from the alarm entity. SPC detectors are discovered automatically from binary_sensor entities exposing zone_id, area_id and spc_zone_type. Diagnostics and technical information are associated with the same integration through the Home Assistant registries when available.",
   },
   it: {
+    "door.contact": "Posizione porta",
+    "door.contact.on": "Aperta",
+    "door.contact.off": "Chiusa",
+    "door.exit": "Pulsante di uscita",
+    "door.exit.on": "Premuto",
+    "door.exit.off": "Rilasciato",
+    "door.last_access": "Ultimo accesso",
+    "door.unknown": "Sconosciuto",
+    "door.unavailable": "Non disponibile",
+    "door.event.entry_granted": "Ingresso consentito",
+    "door.event.entry_denied": "Ingresso negato",
+    "door.event.exit_granted": "Uscita consentita",
+    "door.event.exit_denied": "Uscita negata",
     "xbus.model.keypad": "Tastiera SPC",
     "xbus.model.comfort_keypad": "Tastiera comfort SPC",
     "xbus.model.spce650": "Espansione I/O SPCE650",
@@ -5498,6 +5568,19 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Le aree sono lette dall'entità allarme. I rilevatori SPC vengono rilevati automaticamente tra le entità binary_sensor con gli attributi zone_id, area_id e spc_zone_type. La diagnostica e le informazioni tecniche sono associate alla stessa integrazione tramite i registri di Home Assistant, quando disponibili.",
   },
   sv: {
+    "door.contact": "Dörrläge",
+    "door.contact.on": "Öppen",
+    "door.contact.off": "Stängd",
+    "door.exit": "Utpasseringsknapp",
+    "door.exit.on": "Intryckt",
+    "door.exit.off": "Släppt",
+    "door.last_access": "Senaste passage",
+    "door.unknown": "Okänd",
+    "door.unavailable": "Otillgänglig",
+    "door.event.entry_granted": "Inpassering beviljad",
+    "door.event.entry_denied": "Inpassering nekad",
+    "door.event.exit_granted": "Utpassering beviljad",
+    "door.event.exit_denied": "Utpassering nekad",
     "xbus.model.keypad": "SPC-manöverpanel",
     "xbus.model.comfort_keypad": "SPC-komfortmanöverpanel",
     "xbus.model.spce650": "I/O-expansionsenhet SPCE650",
