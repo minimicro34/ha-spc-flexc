@@ -19,10 +19,12 @@ from .const import (
 from .coordinator import SpcFlexCCoordinator
 from .flexc.device import (
     build_area_device_info,
+    build_door_device_info,
     build_panel_device_info,
     build_xbus_device_info,
     migrate_xbus_registry_identity,
 )
+from .models import DoorState
 
 ZONE_ACTIVITY_PULSE_SECONDS = 2.0
 
@@ -402,6 +404,102 @@ class SpcXBusDeviceBinarySensor(
         }
 
 
+class SpcDoorBinarySensorBase(
+    CoordinatorEntity[SpcFlexCCoordinator], BinarySensorEntity
+):
+    """One door's binary sensor, on the door's device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self, coordinator: SpcFlexCCoordinator, door_id: int, key: str
+    ) -> None:
+        super().__init__(coordinator)
+        self.door_id = door_id
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_door_{door_id}_{key}"
+        self._attr_device_info = build_door_device_info(coordinator, door_id)
+
+    def _door(self) -> DoorState | None:
+        return self.coordinator.data.doors.get(self.door_id)
+
+    @property
+    def available(self) -> bool:
+        """Known door and a live FlexC connection.
+
+        These are live inputs: while the connection is down the last value
+        would be stale, so the entity is unavailable instead.
+        """
+        return (
+            self._door() is not None
+            and self.coordinator.last_update_success
+            and self.coordinator.client.connected
+        )
+
+
+class SpcDoorOpenSensor(SpcDoorBinarySensorBase):
+    """The door position: on when the door is open.
+
+    From ``DPS_INPUT`` and the contact type in the door configuration (on a
+    normally-open contact an open contact means a closed door). While the
+    contact type is unknown, only events 3010/3011 give the position.
+    ``dps_input`` stays the panel's raw value.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.DOOR
+
+    def __init__(self, coordinator: SpcFlexCCoordinator, door_id: int) -> None:
+        super().__init__(coordinator, door_id, "door_open")
+
+    @property
+    def is_on(self) -> bool | None:
+        door = self._door()
+        return None if door is None else door.door_is_open
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        door = self._door()
+        if door is None:
+            return {}
+        return {
+            "dps_input": door.dps_input,
+            "normally_open": door.dps_normally_open,
+        }
+
+
+class SpcDoorExitButtonSensor(SpcDoorBinarySensorBase):
+    """The exit button (DRS): on while it is pressed.
+
+    Pressed means ``DRS_INPUT`` differs from the button's rest state in the
+    door configuration. Unknown until the configuration is read, and
+    unavailable on a door configured to ignore its exit button.
+    ``drs_input`` stays the panel's raw value.
+    """
+
+    def __init__(self, coordinator: SpcFlexCCoordinator, door_id: int) -> None:
+        super().__init__(coordinator, door_id, "door_exit_button")
+
+    @property
+    def available(self) -> bool:
+        door = self._door()
+        return super().available and door is not None and not door.drs_ignored
+
+    @property
+    def is_on(self) -> bool | None:
+        door = self._door()
+        return None if door is None else door.exit_button_pressed
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        door = self._door()
+        if door is None:
+            return {}
+        return {
+            "drs_input": door.drs_input,
+            "normally_open": door.drs_normally_open,
+        }
+
+
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     """Set up SPC FlexC binary sensors."""
     coordinator: SpcFlexCCoordinator = entry.runtime_data
@@ -459,13 +557,30 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         if entities:
             async_add_entities(entities)
 
+    known_doors: set[int] = set()
+
+    def add_door_entities() -> None:
+        entities: list[BinarySensorEntity] = []
+        for door_id in coordinator.data.doors:
+            if door_id in known_doors:
+                continue
+            known_doors.add(door_id)
+            # Both are created at once; the door configuration is read later,
+            # and the exit button becomes unavailable if the door ignores it.
+            entities.append(SpcDoorOpenSensor(coordinator, door_id))
+            entities.append(SpcDoorExitButtonSensor(coordinator, door_id))
+        if entities:
+            async_add_entities(entities)
+
     add_atp_entities()
     add_zone_entities()
     add_xbus_entities()
+    add_door_entities()
 
     def coordinator_updated() -> None:
         add_atp_entities()
         add_zone_entities()
         add_xbus_entities()
+        add_door_entities()
 
     entry.async_on_unload(coordinator.async_add_listener(coordinator_updated))

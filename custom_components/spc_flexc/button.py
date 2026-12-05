@@ -78,6 +78,15 @@ class SpcZoneRestoreButton(
         await async_entity_action(self.coordinator.async_restore_zone(self.zone_id))
 
 
+# DOOR_STATUS flag that says whether the panel allows each door action.
+DOOR_ACTION_PERMISSION = {
+    "open_momentarily": "momentary_allowed",
+    "open_permanently": "unlock_allowed",
+    "set_normal": "normal_allowed",
+    "lock": "lock_allowed",
+}
+
+
 class SpcDoorActionButton(
     CoordinatorEntity[SpcFlexCZoneControlCoordinator], ButtonEntity
 ):
@@ -103,8 +112,16 @@ class SpcDoorActionButton(
 
     @property
     def available(self) -> bool:
-        """Return whether the discovered door is currently known."""
-        return self.door_id in self.coordinator.data.doors
+        """Known door, and the panel does not say the action is not allowed.
+
+        DOOR_STATUS carries one *_ALLOWED flag per action. A flag the panel
+        does not send leaves the action available, as before.
+        """
+        door = self.coordinator.data.doors.get(self.door_id)
+        if door is None:
+            return False
+        flag = DOOR_ACTION_PERMISSION.get(self.entity_description.key)
+        return flag is None or getattr(door, flag) is not False
 
     async def async_press(self) -> None:
         """Send the Vanderbilt SPCLink-proven door action."""

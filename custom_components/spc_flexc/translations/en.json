@@ -32,6 +32,16 @@
       },
       "xbus_tamper_isolated": {
         "name": "Tamper isolated"
+      },
+      "door_open": {
+        "name": "Door"
+      },
+      "door_exit_button": {
+        "name": "Exit button",
+        "state": {
+          "off": "Normal",
+          "on": "Pressed"
+        }
       }
     },
     "sensor": {
@@ -94,6 +104,15 @@
       },
       "xbus_isolate_raw": {
         "name": "Raw isolate"
+      },
+      "door_last_access": {
+        "name": "Last access",
+        "state": {
+          "entry_granted": "Entry granted",
+          "entry_denied": "Entry denied",
+          "exit_granted": "Exit granted",
+          "exit_denied": "Exit denied"
+        }
       }
     },
     "button": {

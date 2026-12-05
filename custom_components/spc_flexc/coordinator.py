@@ -933,6 +933,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
                 for raw_door in raw_doors:
                     door = _door_state_from_status(raw_door)
+                    door.keep_from(self.state.doors.get(door.door_id))
                     self.state.doors[door.door_id] = door
                     detected_door_ids.add(door.door_id)
                 self._detected_door_ids.update(detected_door_ids)
