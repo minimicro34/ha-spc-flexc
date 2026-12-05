@@ -120,6 +120,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - More responsive access-control door status updates after FlexC DRS event `3012`.
 - Validated door actions: temporary open, permanent open/free access, normal mode and forced lock
 - Persistent door-mode verification and bounded timeout recovery
+- Door position, exit button and last access per door, from the panel's own door configuration, door status and door events
 
 ### Home Assistant
 
@@ -287,6 +288,20 @@ Discovered zones are represented in Home Assistant and are also used to resolve 
 ### Mapping Gates
 
 Discovered Mapping Gates are represented as Home Assistant switches. Their friendly names are taken from SPC when available.
+
+### Doors
+
+Each discovered access-control door has buttons for the door modes the panel offers: temporary open, permanent open/free access, normal mode and forced lock. A button is unavailable while the panel reports that action as not allowed for the door (`LOCK_ALLOWED`, `UNLOCK_ALLOWED`, `NORMAL_ALLOWED`, `MOMENTARY_ALLOWED`); when the panel does not report a flag, the button stays available.
+
+Each door also has three entities. They are additive: the existing door entities, their unique IDs and their `dps_input`/`drs_input` attributes (the panel's raw values) are unchanged.
+
+- **Door** (binary sensor, device class `door`): whether the door is open. From the door contact (`DPS_INPUT`) and the contact type in the door configuration; a normally-open contact is read the other way round. While the contact type is unknown, the polled contact is not interpreted and only door events `3010`/`3011` give the position; that position is dropped after a reconnect, since events may have been missed.
+- **Exit button** (binary sensor): whether the exit button (DRS) is pressed, from `DRS_INPUT` and the button type. Unknown until the door configuration is read; unavailable on a door configured to ignore its exit button.
+- **Last access** (sensor): the latest access event for the door since Home Assistant started: *entry granted*, *entry denied*, *exit granted* or *exit denied* (events `3000`–`3003`). Attributes: the event ID, when Home Assistant received it, the SPC user number, and the user's display name when a user alias is configured for that number. The panel's user name and card data are not kept, and nothing is stored: after a restart the sensor is unknown until the next access event.
+
+The **Door** and **Exit button** sensors are unavailable while the FlexC connection is down, rather than show a stale value. The door mode and status keep coming from door polling and the `3012` refresh, as before.
+
+The contact and exit-button types come from `CMD_GET_DOOR_CONFIG`. It is read once per door in the background after discovery, one door at a time, so it never delays discovery, polling or the `3012` refresh. A refused reply (the command not permitted by the Command Profile) or an invalid `ATTRIB` is not retried until the integration is reloaded; after a connection error or timeout the door is tried again after the next reconnect, up to three times. Without it the door works as before, and only the **Door** position (outside `3010`/`3011` events) and the **Exit button** stay unknown.
 
 ### X-BUS devices
 

@@ -202,7 +202,7 @@ async def test_setup_entry_adds_static_and_dynamic_sensors() -> None:
         sum(isinstance(entity, SpcPirSlowReadDiagnosticSensor) for entity in batches[0])
         == 1
     )
-    assert len(batches[1]) == 10
+    assert len(batches[1]) == 11
     assert len(listeners) == 1
     listeners[0]()
     assert len(batches) == 2

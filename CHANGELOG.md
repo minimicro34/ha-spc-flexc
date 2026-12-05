@@ -6,6 +6,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Door position, exit button and last access for each access-control door, additive to the existing door entities. The contact and exit-button types (normally open/closed, ignored exit button) are read once per door in the background with `CMD_GET_DOOR_CONFIG`; while they are unknown the position comes only from events `3010`/`3011`. The last access (`3000`–`3003`) is session-only, keeps the SPC user number and shows the configured user alias. Door buttons follow the panel's `*_ALLOWED` flags.
+
 ## [1.1.11-beta.6] - 2026-11-30
 
 ### Version

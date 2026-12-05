@@ -21,7 +21,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_USER_ALIASES, DOMAIN
 from .coordinator import SpcFlexCCoordinator
 from .flexc.device import (
     build_door_device_info,
@@ -34,6 +34,7 @@ from .flexc.event_table import (
     display_event_description,
 )
 from .models import AtpState, DoorState
+from .user_names import display_user_name
 
 __all__ = ["FLEXC_EVENT_DESCRIPTIONS", "FLEXC_ZONE_EVENT_TYPES", "async_setup_entry"]
 
@@ -101,6 +102,7 @@ async def async_setup_entry(
                 (
                     SpcDoorStatusSensor(coordinator, door_id),
                     SpcDoorModeSensor(coordinator, door_id),
+                    SpcDoorLastAccessSensor(coordinator, door_id),
                 )
             )
 
@@ -473,6 +475,63 @@ class SpcDoorModeSensor(SpcDoorSensorBase):
     def native_value(self) -> int | None:
         door = self._door()
         return None if door is None else door.mode
+
+
+# The panel's access events for a door (event table names).
+DOOR_ACCESS_STATES = {
+    3000: "entry_granted",
+    3001: "entry_denied",
+    3002: "exit_granted",
+    3003: "exit_denied",
+}
+
+
+class SpcDoorLastAccessSensor(SpcDoorSensorBase):
+    """The door's last access event (3000-3003) since Home Assistant started.
+
+    Session only: nothing is stored, so it is unknown after a restart until the
+    next access event. The state is the event; the attributes are when Home
+    Assistant received it, the SPC user number as the event gives it, and the
+    user's display name from the configured user aliases when one exists. The
+    panel's user name in the event is not kept.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = "door_last_access"
+
+    def __init__(self, coordinator: SpcFlexCCoordinator, door_id: int) -> None:
+        super().__init__(coordinator, door_id)
+        self._attr_options = list(DOOR_ACCESS_STATES.values())
+        self._attr_unique_id = (
+            f"{coordinator.entry.entry_id}_door_{door_id}_last_access"
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        door = self._door()
+        if door is None or door.last_access_event is None:
+            return None
+        return DOOR_ACCESS_STATES.get(door.last_access_event)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        door = self._door()
+        if door is None:
+            return {}
+        return {
+            "event_id": door.last_access_event,
+            "received_at": None
+            if door.last_access_at is None
+            else door.last_access_at.isoformat(),
+            "user_id": door.last_access_user_id,
+            "user_display_name": None
+            if door.last_access_user_id is None
+            else display_user_name(
+                door.last_access_user_id,
+                None,
+                self.coordinator.entry.options.get(CONF_USER_ALIASES, {}),
+            ),
+        }
 
 
 class SpcXBusSensorBase(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
