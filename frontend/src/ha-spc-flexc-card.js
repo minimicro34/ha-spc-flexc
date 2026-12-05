@@ -1851,6 +1851,9 @@ class SpcFlexCCard extends HTMLElement {
           status: null,
           mode: null,
           buttons: {},
+          contact: null,
+          exitButton: null,
+          lastAccess: null,
         });
       }
 
@@ -1866,6 +1869,12 @@ class SpcFlexCCard extends HTMLElement {
 
       const attrs = stateObj?.attributes || {};
       const uniqueId = String(registryEntry?.unique_id || "");
+      const info = uniqueId.match(/_door_(\d+)_(door_open|door_exit_button|last_access)$/);
+      if (info) {
+        const door = ensureDoor(info[1]);
+        door[{door_open: "contact", door_exit_button: "exitButton", last_access: "lastAccess"}[info[2]]] = stateObj;
+        continue;
+      }
       let doorId = attrs.door_id;
       let match = uniqueId.match(/_door_(\d+)_(status|mode)$/);
 
@@ -1919,6 +1928,7 @@ class SpcFlexCCard extends HTMLElement {
         (door) =>
           door.status !== null ||
           door.mode !== null ||
+          door.contact || door.exitButton || door.lastAccess ||
           Object.keys(door.buttons).length
       )
       .map((door) => ({
@@ -1974,6 +1984,7 @@ class SpcFlexCCard extends HTMLElement {
       <button
         type="button"
         class="control-button door-control${primary ? " primary" : ""}"
+        ${this._doorButtonAvailable(entityId) ? "" : "disabled"}
         data-door-entity="${this._escapeHtml(entityId)}"
         data-door-name="${this._escapeHtml(door.name)}"
         data-door-action="${this._escapeHtml(label)}"
@@ -1982,6 +1993,23 @@ class SpcFlexCCard extends HTMLElement {
         <span>${this._escapeHtml(label)}</span>
       </button>
     `;
+  }
+
+  _doorButtonAvailable(entityId) {
+    const state = this._hass?.states?.[entityId]?.state;
+    return state != null && state !== "unavailable";
+  }
+
+  _renderDoorInfo(state, label, binary = false) {
+    if (!state) return "";
+    const value = binary && ["on", "off"].includes(state.state)
+      ? this._t(`door.${label}.${state.state}`)
+      : state.state === "unavailable" || state.state === "unknown"
+        ? this._t("door." + state.state)
+        : this._t("door.event." + state.state);
+    const attrs = state.attributes || {};
+    const detail = binary ? "" : [attrs.user_display_name || attrs.user_id, attrs.received_at ? new Date(attrs.received_at).toLocaleString() : null].filter(v => v != null).join(" · ");
+    return `<div class="door-state-card"><div class="door-state-label">${this._t("door." + label)}</div><div class="door-state-value">${this._escapeHtml(value)}</div>${detail ? `<div class="door-areas">${this._escapeHtml(detail)}</div>` : ""}</div>`;
   }
 
   _renderDoors() {
@@ -2019,6 +2047,9 @@ class SpcFlexCCard extends HTMLElement {
                     <div class="door-state-label">${this._t("door.mode")}</div>
                     <div class="door-state-value">${this._escapeHtml(door.mode ?? "—")}</div>
                   </div>
+                  ${this._renderDoorInfo(door.contact, "contact", true)}
+                  ${this._renderDoorInfo(door.exitButton, "exit", true)}
+                  ${this._renderDoorInfo(door.lastAccess, "last_access")}
                 </div>
 
                 ${
@@ -2076,7 +2107,7 @@ class SpcFlexCCard extends HTMLElement {
   }
 
   async _callDoorButton(entityId, doorName, actionLabel) {
-    if (!this._hass || !entityId) {
+    if (!this._hass || !entityId || !this._doorButtonAvailable(entityId)) {
       return;
     }
 
@@ -2097,7 +2128,7 @@ class SpcFlexCCard extends HTMLElement {
       return;
     }
 
-    if (!this._panelEntityIds()?.has(entityId)) return;
+    if (!this._panelEntityIds()?.has(entityId) || !this._doorButtonAvailable(entityId)) return;
 
     await this._hass.callService(
       "button",
