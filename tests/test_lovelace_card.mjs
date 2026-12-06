@@ -647,14 +647,14 @@ test("ATP selection uses backend sequence even if an earlier path is not visible
   assert.doesNotMatch(card._renderLogs(), /Unknown sequence/);
 });
 
-test("card translations have identical keys and placeholders in all four languages", () => {
+test("card translations have identical keys and placeholders in all five languages", () => {
   const translations = read("../frontend/src/spc-flexc-i18n.js");
   const dictionary = runInNewContext(translations + "\nSPC_FLEXC_CARD_TRANSLATIONS;", {
     window: {}, navigator: { language: "en" },
   });
   const keys = Object.keys(dictionary.en).sort();
   const placeholders = (value) => [...value.matchAll(/\{[^}]+\}/g)].map((match) => match[0]).sort();
-  assert.deepEqual(Object.keys(dictionary).sort(), ["en", "fr", "it", "sv"]);
+  assert.deepEqual(Object.keys(dictionary).sort(), ["de", "en", "fr", "it", "sv"]);
   for (const language of Object.keys(dictionary)) {
     assert.deepEqual(Object.keys(dictionary[language]).sort(), keys, language);
     for (const key of keys) {
@@ -664,13 +664,15 @@ test("card translations have identical keys and placeholders in all four languag
   }
 });
 
-test("card selects Italian and Swedish locales, with English fallback", () => {
+test("card selects Italian, Swedish and German locales, with English fallback", () => {
   const card = new (cardClass())();
   for (const [language, tab, count, model] of [
     ["it-IT", "Storici", "1 voce su 1", "Tastiera SPC"],
     ["sv-SE", "Loggar", "1 av 1 post", "SPC-manöverpanel"],
     ["fr-FR", "Journaux", "1 entrée sur 1", "Clavier SPC"],
-    ["de-DE", "Logs", "1 of 1 entry", "SPC Keypad"],
+    ["de-DE", "Ereignisspeicher", "1 von 1 Eintrag", "SPC-Bedienteil"],
+    ["de-AT", "Ereignisspeicher", "1 von 1 Eintrag", "SPC-Bedienteil"],
+    ["pt-PT", "Logs", "1 of 1 entry", "SPC Keypad"],
   ]) {
     card._hass = { states: {}, locale: { language } };
     assert.equal(card._t("logs.tab"), tab);
