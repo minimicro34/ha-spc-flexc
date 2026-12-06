@@ -2032,7 +2032,7 @@ class SpcFlexCCard extends HTMLElement {
               <div class="door-card">
                 <div class="door-header">
                   <div>
-                    <div class="door-title">${this._escapeHtml(door.name)}</div>
+                    <div class="door-title">${this._escapeHtml(door.name)} ${this._logShortcut("access", door.id)}</div>
                     <div class="door-areas">${this._escapeHtml(this._doorAreasLabel(door))}</div>
                   </div>
                   <ha-icon class="door-icon" icon="mdi:door"></ha-icon>
@@ -2045,8 +2045,16 @@ class SpcFlexCCard extends HTMLElement {
                   </div>
                   <div class="door-state-card">
                     <div class="door-state-label">${this._t("door.mode")}</div>
-                    <div class="door-state-value">${this._escapeHtml(door.mode ?? "—")}</div>
+                    <div class="door-state-value">${this._escapeHtml(this._doorModeLabel(door.mode))}</div>
                   </div>
+                  <div class="door-state-card">
+              <div class="door-state-label">${this._t("door.dps")}</div>
+              <div class="door-state-value">${this._escapeHtml(door.dpsInput ?? "—")}</div>
+            </div>
+            <div class="door-state-card">
+              <div class="door-state-label">${this._t("door.drs")}</div>
+              <div class="door-state-value">${this._escapeHtml(door.drsInput ?? "—")}</div>
+            </div>
                   ${this._renderDoorInfo(door.contact, "contact", true)}
                   ${this._renderDoorInfo(door.exitButton, "exit", true)}
                   ${this._renderDoorInfo(door.lastAccess, "last_access")}
