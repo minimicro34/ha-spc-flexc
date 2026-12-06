@@ -6,6 +6,29 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.8] - 2026-12-06
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.8`
+- SPC FlexC Card: `1.1.6`
+
+### Fixed
+
+- Remove the obsolete door renderer override that hid the new door controls and states in beta.7. Preserve DPS/DRS, translated door modes and access journal shortcuts.
+
+### Tests
+
+- Add a bundled-card door rendering regression check. Physical door and Nuki latency validation remains pending.
+
+### Contributors
+
+- Thanks to Ludovic for real-panel testing and identifying the obsolete frontend override.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.7...v1.1.11-beta.8
+
+---
+
 ## [1.1.11-beta.7] - 2026-12-05
 
 ### Version
