@@ -23,7 +23,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Contributors
 
-- Thanks to Ludovic for real-panel testing and identifying the obsolete frontend override.
+- Thanks to [@choupfamily](https://github.com/choupfamily) (Ludovic, choupfamily63 on HACF) for real-world testing, production validation, detailed feedback and identifying the obsolete frontend override.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.7...v1.1.11-beta.8
 
