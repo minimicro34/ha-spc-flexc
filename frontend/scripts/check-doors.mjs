@@ -8,6 +8,7 @@ const context = vm.createContext({
   HTMLElement: class {},
   customElements: { get: key => registry.get(key), define: (key, value) => registry.set(key, value) },
   window: {},
+  navigator: { language: "en" },
   console: { info() {}, warn() {} },
 });
 vm.runInContext(bundle, context);
