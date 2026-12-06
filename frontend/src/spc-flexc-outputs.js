@@ -159,61 +159,6 @@ SpcFlexCCard.prototype._doorModeLabel = function (mode) {
   return mode == null ? "—" : String(mode);
 };
 
-SpcFlexCCard.prototype._renderDoors = function () {
-  const doors = this._getDoors();
-  if (!doors.length) {
-    return `
-      <div class="empty-state">
-        <ha-icon icon="mdi:door-closed-lock"></ha-icon>
-        <div>${this._t("door.none")}</div>
-      </div>
-    `;
-  }
-
-  return `
-    <div class="door-list">
-      ${doors.map((door) => `
-        <div class="door-card">
-          <div class="door-header">
-            <div>
-              <div class="door-title">${this._escapeHtml(door.name)} ${this._logShortcut("access", door.id)}</div>
-              <div class="door-areas">${this._escapeHtml(this._doorAreasLabel(door))}</div>
-            </div>
-            <ha-icon class="door-icon" icon="mdi:door"></ha-icon>
-          </div>
-          <div class="door-state-grid door-supervision-grid">
-            <div class="door-state-card">
-              <div class="door-state-label">${this._t("door.status")}</div>
-              <div class="door-state-value">${this._escapeHtml(door.status ?? "—")}</div>
-            </div>
-            <div class="door-state-card">
-              <div class="door-state-label">${this._t("door.mode")}</div>
-              <div class="door-state-value">${this._escapeHtml(this._doorModeLabel(door.mode))}</div>
-            </div>
-            <div class="door-state-card">
-              <div class="door-state-label">${this._t("door.dps")}</div>
-              <div class="door-state-value">${this._escapeHtml(door.dpsInput ?? "—")}</div>
-            </div>
-            <div class="door-state-card">
-              <div class="door-state-label">${this._t("door.drs")}</div>
-              <div class="door-state-value">${this._escapeHtml(door.drsInput ?? "—")}</div>
-            </div>
-          </div>
-          ${door.zoneName ? `
-            <div class="door-zone">
-              <ha-icon icon="mdi:shield-home-outline"></ha-icon>
-              <span>${this._t("zone.name", { id: door.zoneId ?? "" })}${door.zoneId != null ? " · " : ""}${this._escapeHtml(door.zoneName)}</span>
-            </div>
-          ` : ""}
-          <div class="door-raw-note">
-            ${this._t("door.supervision_note")}
-          </div>
-        </div>
-      `).join("")}
-    </div>
-  `;
-};
-
 SpcFlexCCard.prototype._renderOutputs = function () {
   const outputs = this._getMappingGates();
   if (!outputs.length) {
