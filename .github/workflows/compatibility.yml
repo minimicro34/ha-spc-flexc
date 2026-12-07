@@ -7,9 +7,11 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '30 6 * * 4'
+    - cron: '30 6 * * 0-3,5-6'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ha-compatibility-${{ github.ref }}
@@ -109,8 +111,79 @@ jobs:
               output.write("matrix=" + json.dumps({"include": rows}) + "\n")
           PY
 
-  compatibility:
+  daily-check:
     needs: discover
+    runs-on: ubuntu-latest
+    outputs:
+      run_tests: ${{ steps.check.outputs.run_tests }}
+    steps:
+      - name: Check whether stable version was already tested
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.discover.outputs.matrix }}
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          def api(path, **params):
+              url = "https://api.github.com/repos/" + os.environ["REPO"] + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              })
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          run = True
+          reason = "Weekly or manually requested full matrix"
+          if os.environ["EVENT"] == "schedule" and os.environ["SCHEDULE"] != "30 6 * * 4":
+              stable = next(row for row in json.loads(os.environ["MATRIX"])["include"]
+                            if row["channel"] == "stable")
+              if not stable["plugin"]:
+                  run = False
+                  reason = f"HA {stable['ha']}: NOT TESTED; matching plugin not available; retry tomorrow"
+              else:
+                  reason = f"HA {stable['ha']}: no successful stable test found for this commit"
+                  try:
+                      runs = api("/actions/workflows/compatibility.yml/runs",
+                                 branch=os.environ["BRANCH"], head_sha=os.environ["HEAD_SHA"],
+                                 status="completed", per_page=100)["workflow_runs"]
+                      for prior in runs:
+                          jobs = api(f"/actions/runs/{prior['id']}/jobs", per_page=100)["jobs"]
+                          if any(job["name"] == f"HA stable ({stable['ha']})"
+                                 and job["conclusion"] == "success"
+                                 and any(step["name"] == "Run Python compatibility tests"
+                                         and step["conclusion"] == "success"
+                                         for step in job.get("steps", []))
+                                 for job in jobs):
+                              run = False
+                              reason = f"HA {stable['ha']}: stable tests already passed for this commit"
+                              break
+                  except Exception as err:
+                      print(f"::warning::Cannot inspect previous runs; running tests: {err}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"run_tests={str(run).lower()}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(reason + "\n")
+          print(reason)
+          PY
+
+  compatibility:
+    needs: [discover, daily-check]
+    if: needs.daily-check.outputs.run_tests == 'true'
     name: HA ${{ matrix.channel }} (${{ matrix.ha }})
     runs-on: ubuntu-latest
     strategy:
