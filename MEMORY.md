@@ -119,3 +119,7 @@ Next beta: NOT TESTED (no matching prerelease environment).
 Weekly matrix: Thursday 06:30 UTC, plus manual and applicable PR runs.
 Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings: HA HTTP server and backoff (5 on 2026.11.3, 11 on 2026.12.0).
 Automated compatibility does not replace hardware validation or establish a minimum supported HA version.
+
+## Automated compatibility reporting
+
+Daily compatibility discovery runs at 06:30 UTC, with a full matrix every Thursday and conditional testing on other days. The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) history is published on a dedicated branch after scheduled or manual default-branch runs. It records tested commit, HA/plugin versions, status and available JUnit counts; previous results are retained. Coverage remains in normal CI, not the compatibility matrix. Historical compatibility figures in this memory are snapshots, not live results. Keep this file for technical decisions and hardware validation. Monitoring remains read-only.
