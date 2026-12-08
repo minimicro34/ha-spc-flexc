@@ -321,7 +321,11 @@ The **Panel status diagnostics** sensor exposes the timestamp of the latest succ
 
 ### Ethernet traffic counters (optional)
 
-Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The counters start again from 0 when the panel restarts, and probably wrap at 2^32 bytes; both count as a reset for the long-term statistics (`total_increasing`). The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
+Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
+
+The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. Their width is not confirmed yet (byte counts above 2^31 have been seen). If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
+
+The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
 
 ### PIR slow-read diagnostics (optional)
 

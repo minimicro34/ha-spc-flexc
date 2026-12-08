@@ -9,6 +9,7 @@ each alert in turn.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from .flexml import (
@@ -151,10 +152,11 @@ def parse_status_panel(response: str) -> PanelStatus:
 
 
 # Traffic counters in GET_ETHERNET_STATUS. The reply has no error or drop
-# counters. The counters start again from 0 when the panel restarts; byte
-# counts above 2**31 have been seen, so they are probably unsigned 32-bit
-# and wrap at 2**32 (not yet seen).
+# counters. The counters start again from 0 when the panel restarts (seen on
+# an SPC4300, 3.14.1). Byte counts above 2**31 have been seen; the counter
+# width, and so where they wrap, is not confirmed yet.
 ETHERNET_COUNTERS = ("TX_PACKETS", "TX_BYTES", "RX_PACKETS", "RX_BYTES")
+_DECIMAL = re.compile(r"[0-9]+")
 
 
 def build_ethernet_status_command(username: str, password: str) -> str:
@@ -175,6 +177,8 @@ def parse_ethernet_counters(response: str) -> dict[str, int]:
     counters: dict[str, int] = {}
     for name in ETHERNET_COUNTERS:
         value = status.get(name)
-        if value is not None and value.isdigit():
+        # ASCII digits only: str.isdigit() also accepts characters such as
+        # superscripts that int() cannot convert.
+        if value is not None and _DECIMAL.fullmatch(value):
             counters[name] = int(value)
     return counters

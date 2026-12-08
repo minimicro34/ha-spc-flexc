@@ -8,7 +8,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Ethernet traffic counters: four diagnostic sensors, disabled by default, for packets and bytes sent and received (`GET_ETHERNET_STATUS`). Read at most every 5 minutes and only while one of them is enabled; `total_increasing`, so a panel restart counts as a reset.
+- Ethernet traffic counters: four diagnostic sensors, disabled by default, for packets and bytes sent and received (`GET_ETHERNET_STATUS`). Read at most every 5 minutes and only while one of them is enabled; `total_increasing`, so a panel restart counts as a reset (a possible wrap too; see the README).
 
 ## [1.1.11-beta.8] - 2026-12-06
 

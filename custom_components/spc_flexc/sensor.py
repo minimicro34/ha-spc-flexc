@@ -64,8 +64,8 @@ DESCRIPTIONS = (
 )
 
 # GET_ETHERNET_STATUS traffic counters. They start again from 0 when the panel
-# restarts (and probably wrap at 2**32), which TOTAL_INCREASING treats as a
-# reset.
+# restarts, which TOTAL_INCREASING treats as a reset. A wrap would count as a
+# reset too, so the traffic between the last read and the wrap is lost.
 ETHERNET_COUNTER_DESCRIPTIONS = (
     SensorEntityDescription(
         key="TX_PACKETS",
