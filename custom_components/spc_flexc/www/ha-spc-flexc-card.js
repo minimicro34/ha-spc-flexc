@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.1.7";
+const CARD_VERSION = "1.1.8";
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -2170,6 +2170,65 @@ class SpcFlexCCard extends HTMLElement {
     `).join("")}</div>`;
   }
 
+  _formatEthernetCounter(key, stateObj) {
+    const raw = this._valueWithUnit(stateObj);
+    if (raw === null) return null;
+
+    const state = String(stateObj.state).trim();
+    const unit = String(stateObj.attributes?.unit_of_measurement || "").trim();
+    const language = spcFlexCLanguage(this._hass);
+    const requestedLocale = String(this._locale() || language).replaceAll("_", "-");
+    let locale = language;
+    try {
+      if (requestedLocale.toLowerCase().split("-")[0] === language) {
+        locale = Intl.getCanonicalLocales(requestedLocale)[0] || language;
+      }
+    } catch {
+      // Invalid or unsupported locale: use the card's resolved language.
+    }
+
+    if (key.endsWith("_packets")) {
+      if (unit && unit !== "packets") return raw;
+      if (!/^\d+$/.test(state)) return null;
+      const count = BigInt(state);
+      const formatted = new Intl.NumberFormat(locale).format(count);
+      const label = this._t(count === 1n ? "network.unit.packet.one" : "network.unit.packet.other");
+      return `${formatted} ${label}`;
+    }
+
+    // HA may already expose a converted data-size unit. Respect that unit
+    // and its SI/IEC family rather than assuming every state is in bytes.
+    const decimal = ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
+    const binary = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"];
+    const normalized = unit === "KB" ? "kB" : unit;
+    const units = normalized !== "B" && binary.includes(normalized) ? binary : decimal;
+    const base = units === binary ? 1024 : 1000;
+    let index = units.indexOf(normalized);
+    if (index < 0) return raw; // Unknown/missing unit: no guessed conversion.
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(state)) return null;
+    let value = Number(state);
+    if (!Number.isFinite(value) || value < 0) return null;
+    if (value === 0) index = 0;
+    while (value > 0 && value < 1 && index > 0) {
+      value *= base;
+      index--;
+    }
+    while (value >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    // Avoid displaying 1000 MB (or 1024 MiB) at a rounding boundary.
+    if (Math.round(value * 100) / 100 >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    const formatted = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
+      ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
+    }).format(value);
+    return `${formatted} ${this._t("network.unit." + units[index])}`;
+  }
+
   _renderEthernetCounters() {
     const panelIds = this._panelEntityIds();
     const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
@@ -2182,7 +2241,7 @@ class SpcFlexCCard extends HTMLElement {
       const match = scoped.find(({ registryEntry }) =>
         String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}`)
       );
-      const value = this._valueWithUnit(match?.stateObj);
+      const value = this._formatEthernetCounter(key, match?.stateObj);
       if (value !== null) available++;
       if (!match) missing++;
       const label = this._t(`network.${key}`);
@@ -4766,6 +4825,25 @@ SpcFlexCCard.prototype._render = function () {
 
 const SPC_FLEXC_CARD_TRANSLATIONS = {
   fr: {
+    "network.unit.packet.one": "paquet",
+    "network.unit.packet.other": "paquets",
+    "network.unit.B": "o",
+    "network.unit.kB": "ko",
+    "network.unit.MB": "Mo",
+    "network.unit.GB": "Go",
+    "network.unit.TB": "To",
+    "network.unit.PB": "Po",
+    "network.unit.EB": "Eo",
+    "network.unit.ZB": "Zo",
+    "network.unit.YB": "Yo",
+    "network.unit.KiB": "Kio",
+    "network.unit.MiB": "Mio",
+    "network.unit.GiB": "Gio",
+    "network.unit.TiB": "Tio",
+    "network.unit.PiB": "Pio",
+    "network.unit.EiB": "Eio",
+    "network.unit.ZiB": "Zio",
+    "network.unit.YiB": "Yio",
     "network.title": "Réseau Ethernet",
     "network.tx_packets": "Paquets Ethernet envoyés",
     "network.tx_bytes": "Données Ethernet envoyées",
@@ -5038,6 +5116,25 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Les secteurs sont récupérés depuis l'entité d'alarme. Les détecteurs SPC sont découverts automatiquement parmi les binary_sensor possédant les attributs zone_id, area_id et spc_zone_type. Les diagnostics et informations techniques sont rattachés à la même intégration via les registres Home Assistant quand ceux-ci sont disponibles.",
   },
   en: {
+    "network.unit.packet.one": "packet",
+    "network.unit.packet.other": "packets",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
     "network.title": "Ethernet network",
     "network.tx_packets": "Ethernet packets sent",
     "network.tx_bytes": "Ethernet data sent",
@@ -5310,6 +5407,25 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Areas are read from the alarm entity. SPC detectors are discovered automatically from binary_sensor entities exposing zone_id, area_id and spc_zone_type. Diagnostics and technical information are associated with the same integration through the Home Assistant registries when available.",
   },
   it: {
+    "network.unit.packet.one": "pacchetto",
+    "network.unit.packet.other": "pacchetti",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
     "network.title": "Rete Ethernet",
     "network.tx_packets": "Pacchetti Ethernet inviati",
     "network.tx_bytes": "Dati Ethernet inviati",
@@ -5582,6 +5698,25 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Le aree sono lette dall'entità allarme. I rilevatori SPC vengono rilevati automaticamente tra le entità binary_sensor con gli attributi zone_id, area_id e spc_zone_type. La diagnostica e le informazioni tecniche sono associate alla stessa integrazione tramite i registri di Home Assistant, quando disponibili.",
   },
   sv: {
+    "network.unit.packet.one": "paket",
+    "network.unit.packet.other": "paket",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
     "network.title": "Ethernet-nätverk",
     "network.tx_packets": "Ethernet skickade paket",
     "network.tx_bytes": "Ethernet skickad data",

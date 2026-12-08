@@ -6,6 +6,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Changed
+
+- Card: localize Ethernet packet counts and format data sizes using appropriate decimal or binary units (FR, EN, IT and SV). Preserve the entity's actual unit family and underlying Home Assistant values.
+
 ## [1.1.11-beta.9] - 2026-12-08
 
 ### Version

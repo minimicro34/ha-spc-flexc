@@ -333,7 +333,7 @@ The counters start again from 0 when the panel restarts, which `total_increasing
 
 The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
 
-The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab. Enable the desired Ethernet diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads.
+The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab. Enable the desired Ethernet diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
 
 ### PIR slow-read diagnostics (optional)
 
