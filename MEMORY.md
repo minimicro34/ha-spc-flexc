@@ -82,6 +82,10 @@ Review diagnostic exports, screenshots, logs and test fixtures before publicatio
 
 Private technical research and non-public source material must remain outside the public repository.
 
+## Ethernet traffic diagnostics
+
+Four optional, disabled-by-default diagnostic entities share a read-only Ethernet counter snapshot. Polling is tied to enabled entities and the existing coordinator operation lock, with a nominal five-minute interval. A transport failure before the read invalidates the snapshot; unsupported replies are scoped to the session that answered. Counter resets after panel restart were observed on SPC4300 firmware 3.14.1; rollover width remains unconfirmed and statistics may miss increments at rollover. The card displays existing panel-scoped entity states only, using registry unique IDs rather than localized names. It does not activate entities or request extra panel reads.
+
 ## Validation
 
 `make check` includes Python validation and bundled card regression tests.
