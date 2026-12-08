@@ -60,6 +60,8 @@ Responsive layouts must use the available card width.
 
 ## Localization
 
+The integration and bundled card each maintain separate translation dictionaries for English (en), French (fr), Italian (it), Swedish (sv) and German (de). Keep translation keys and substitution placeholders synchronized across all supported languages within each dictionary. The card selects the Home Assistant locale, supports regional variants and falls back to English for unsupported languages.
+
 The initial German terminology review by [Ruffy121](https://github.com/minimicro34/ha-spc-flexc/pull/43#issuecomment-7532386076) distinguishes an isolated status (Abgeschaltet) from the action to isolate (Abschalten). Preserve the distinction between isolation and inhibition, and keep terminology consistent between the bundled card and native Home Assistant translations where contexts match. The existing German labels `state.not_isolated` (Nicht isoliert) and `panel_status.ethernet_link` (Ethernet-Verbindungsalarm) are provisional and intentionally retained pending contextual review in a live Home Assistant dashboard. German real-browser validation is still pending; automated translation parity and formatting checks do not replace native-speaker review. Native panel-provided event texts are not translated by these changes.
 
 ## Panel journals
