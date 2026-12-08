@@ -319,6 +319,14 @@ Availability is hardware- and firmware-dependent.
 
 The **Panel status diagnostics** sensor exposes the timestamp of the latest successful `CMD_STATUS_PANEL` snapshot, with `system_alerts` and `ethernet` attributes. The bundled card shows these in a collapsible System section. Active conditions, latched alerts, inhibition and isolation are separate flags; a clear bit is not proof that the corresponding hardware is installed. This snapshot is distinct from real-time event-driven fault entities. Missing or failed reads leave the snapshot unknown without clearing existing fault entities. Ethernet values are reported configuration, not a connectivity test. No additional polling command or configuration write is introduced.
 
+### Ethernet traffic counters (optional)
+
+Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
+
+The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. Their width is not confirmed yet (byte counts above 2^31 have been seen). If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
+
+The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
+
 ### PIR slow-read diagnostics (optional)
 
 The **PIR Slow-Read** diagnostic sensor is disabled by default. Enable it under **Settings → Devices & services → SPC FlexC → Entities** to monitor slow PIR zone reads. It tracks the number of slow reads over a rolling one-hour window, the maximum observed read duration, and timestamped readings. The bundled SPC FlexC Card displays these diagnostics in a collapsible section of the **System** tab when available.

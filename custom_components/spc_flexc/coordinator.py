@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import time
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -21,6 +23,8 @@ from .const import (
     DEFAULT_PANEL_INTERVAL,
     DOMAIN,
     DOOR_DISCOVERY_MAX_ID,
+    ETHERNET_COUNTER_INTERVAL,
+    ETHERNET_COUNTER_MARGIN,
     XBUS_POLL_INTERVAL,
     XBUS_POLL_PHASE,
     XBUS_TAMPER_INHIBIT_MASK,
@@ -387,6 +391,12 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         # Count of fault events per FaultState field, to tell whether one
         # arrived while CMD_STATUS_PANEL was being read.
         self._fault_event_revisions: dict[str, int] = {}
+        # Enabled Ethernet counter sensors; the counters are read only while
+        # there is at least one.
+        self._ethernet_counter_listeners = 0
+        self._ethernet_counters_read_at: float | None = None
+        # FlexC session in which GET_ETHERNET_STATUS answered "not available".
+        self._ethernet_unsupported_generation: int | None = None
         self._client_operation_lock = asyncio.Lock()
         # One log read at a time per panel, so that repeated log requests
         # cannot queue up in front of the regular polling and alarm commands.
@@ -409,7 +419,75 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self.state.faults.panel_tamper = saved["panel_tamper"]
             _LOGGER.debug("Restored last known panel tamper state")
 
-    async def _async_read_system_alerts_locked(self) -> None:
+    def register_ethernet_counter_listener(self) -> Callable[[], None]:
+        """Ask for the Ethernet counters; call the returned function to stop."""
+        self._ethernet_counter_listeners += 1
+        # Read at the next panel update rather than after the interval.
+        self._ethernet_counters_read_at = None
+
+        def _unregister() -> None:
+            self._ethernet_counter_listeners -= 1
+            if self._ethernet_counter_listeners == 0:
+                self.state.ethernet_counters = {}
+
+        return _unregister
+
+    async def _async_read_ethernet_counters_locked(self) -> None:
+        """Read the Ethernet traffic counters; best effort, lock held.
+
+        Called only when the panel answered ``CMD_STATUS_PANEL`` (also with
+        an unsupported or unreadable reply), so the transport is usable.
+
+        - Only while a counter sensor is enabled, and at most once per
+          ``ETHERNET_COUNTER_INTERVAL``.
+        - A reply that says the command is not available or not permitted
+          stops the read for the FlexC session that gave it; a new session
+          tries again.
+        - Any other failure clears the counters, so the sensors are
+          unavailable rather than showing an old value, and does not fail
+          the update.
+        - A reply that arrives after the last sensor was disabled is dropped.
+        """
+        if self._ethernet_counter_listeners <= 0:
+            return
+        generation = self.client.session_generation
+        if self._ethernet_unsupported_generation == generation:
+            return
+        now = time.monotonic()
+        if (
+            self._ethernet_counters_read_at is not None
+            and now - self._ethernet_counters_read_at
+            < ETHERNET_COUNTER_INTERVAL - ETHERNET_COUNTER_MARGIN
+        ):
+            return
+        self._ethernet_counters_read_at = now
+        try:
+            counters = await async_retry_read_once(
+                self.client.async_get_ethernet_counters,
+                description="reading Ethernet counters",
+            )
+        except FlexMLError as err:
+            self.state.ethernet_counters = {}
+            if is_status_panel_unsupported(err):
+                # The read may have reconnected: the session that answered.
+                self._ethernet_unsupported_generation = self.client.session_generation
+                _LOGGER.info(
+                    "GET_ETHERNET_STATUS not available until the next FlexC "
+                    "session: %s",
+                    err,
+                )
+            else:
+                _LOGGER.debug("Ignoring unreadable GET_ETHERNET_STATUS reply: %s", err)
+            return
+        except FlexCError as err:
+            self.state.ethernet_counters = {}
+            _LOGGER.debug("Skipping GET_ETHERNET_STATUS in this update: %s", err)
+            return
+        if self._ethernet_counter_listeners <= 0:
+            return
+        self.state.ethernet_counters = counters
+
+    async def _async_read_system_alerts_locked(self) -> bool:
         """Set panel faults from CMD_STATUS_PANEL; best effort, lock held.
 
         FlexC events keep updating these faults in real time. This read gives
@@ -420,10 +498,14 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           (``STATUS_PANEL_UNSUPPORTED_CODES``) stops the read for this FlexC
           session; a new session tries again.
         - Any other failure leaves the faults as they are and does not fail
-          the update. The read is the last command of the update, so nothing
-          else uses the transport after a timeout here.
+          the update and returns False. Only the optional Ethernet counter
+          read follows it, and only when the panel answered (also with an
+          unsupported or unreadable reply), so nothing else uses the
+          transport after a timeout here.
         - A fault event received while the read was waiting wins over the
           older snapshot.
+
+        Return True when the panel answered, False after a transport failure.
         """
         # The diagnostic snapshot is current only after a successful read.
         self.state.system_alerts = {}
@@ -431,7 +513,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self.state.panel_status_at = None
         generation = self.client.session_generation
         if self._panel_status_unsupported_generation == generation:
-            return
+            return True
         revisions = dict(self._fault_event_revisions)
         try:
             status = await async_retry_read_once(
@@ -450,10 +532,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
             else:
                 _LOGGER.debug("Ignoring unreadable CMD_STATUS_PANEL reply: %s", err)
-            return
+            return True
         except FlexCError as err:
             _LOGGER.debug("Skipping CMD_STATUS_PANEL in this update: %s", err)
-            return
+            return False
         self.state.system_alerts = {
             key: asdict(alert) for key, alert in status.alerts.items()
         }
@@ -477,6 +559,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         tamper = faults.panel_tamper
         if tamper is not None and tamper != tamper_before:
             self._tamper_store.async_delay_save(lambda: {"panel_tamper": tamper}, 1)
+        return True
 
     async def async_read_log(
         self, kind: str, object_id: int | None = None, sub_id: int | None = None
@@ -848,7 +931,13 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                         self._merge_area_history(area)
                         self.state.areas[area.area_id] = area
                 # Optional and last: see _async_read_system_alerts_locked.
-                await self._async_read_system_alerts_locked()
+                if await self._async_read_system_alerts_locked():
+                    await self._async_read_ethernet_counters_locked()
+                else:
+                    # No usable transport: do not keep showing old counters,
+                    # and read them again as soon as the panel answers.
+                    self.state.ethernet_counters = {}
+                    self._ethernet_counters_read_at = None
 
             if self._discovery_requested and not self._discovery_complete:
                 self._schedule_discovery()

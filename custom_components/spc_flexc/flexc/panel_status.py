@@ -9,6 +9,7 @@ each alert in turn.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from .flexml import (
@@ -148,3 +149,36 @@ def parse_status_panel(response: str) -> PanelStatus:
     if ethernet is not None:
         status.ethernet = dict(ethernet.attrib)
     return status
+
+
+# Traffic counters in GET_ETHERNET_STATUS. The reply has no error or drop
+# counters. The counters start again from 0 when the panel restarts (seen on
+# an SPC4300, 3.14.1). Byte counts above 2**31 have been seen; the counter
+# width, and so where they wrap, is not confirmed yet.
+ETHERNET_COUNTERS = ("TX_PACKETS", "TX_BYTES", "RX_PACKETS", "RX_BYTES")
+_DECIMAL = re.compile(r"[0-9]+")
+
+
+def build_ethernet_status_command(username: str, password: str) -> str:
+    """Build CMD_GET_ETHERNET_STATUS."""
+    return _build_command_envelope("<CMD_GET_ETHERNET_STATUS />", username, password)
+
+
+def parse_ethernet_counters(response: str) -> dict[str, int]:
+    """Return the valid traffic counters of REPLY_GET_ETHERNET_STATUS."""
+    root = _parse_reply_root(response)
+    reply = root.find("REPLY_GET_ETHERNET_STATUS")
+    if reply is None:
+        raise FlexMLError("REPLY_GET_ETHERNET_STATUS not found")
+    _validate_reply(reply, "REPLY_GET_ETHERNET_STATUS")
+    status = reply.find("ETHERNET_STATUS")
+    if status is None:
+        return {}
+    counters: dict[str, int] = {}
+    for name in ETHERNET_COUNTERS:
+        value = status.get(name)
+        # ASCII digits only: str.isdigit() also accepts characters such as
+        # superscripts that int() cannot convert.
+        if value is not None and _DECIMAL.fullmatch(value):
+            counters[name] = int(value)
+    return counters

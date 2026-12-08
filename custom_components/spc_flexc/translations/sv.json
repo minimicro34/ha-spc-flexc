@@ -113,6 +113,18 @@
           "exit_granted": "Utpassage godkänd",
           "exit_denied": "Utpassage nekad"
         }
+      },
+      "ethernet_tx_packets": {
+        "name": "Ethernet skickade paket"
+      },
+      "ethernet_tx_bytes": {
+        "name": "Ethernet skickad data"
+      },
+      "ethernet_rx_packets": {
+        "name": "Ethernet mottagna paket"
+      },
+      "ethernet_rx_bytes": {
+        "name": "Ethernet mottagen data"
       }
     },
     "button": {
