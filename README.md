@@ -36,6 +36,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Features](#features)
 - [Supported systems](#supported-systems)
 - [Compatibility](#compatibility)
+  - [Home Assistant compatibility testing](#home-assistant-compatibility-testing)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [SPC configuration](#spc-configuration)
