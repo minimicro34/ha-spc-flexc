@@ -155,10 +155,6 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Door backend regression tests (#35).
 
-### Validation
-
-- CI, HACS and Hassfest passed for the Lovelace changes (#39).
-
 ### Real-world validation
 
 - Real-panel validation on SPC4300 firmware 3.14.1 by ToFinToFun (#35).
@@ -166,6 +162,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Known limitations
 
 - Further physical door and card validation is pending.
+
+### Validation
+
+- CI, HACS and Hassfest passed for the Lovelace changes (#39).
 
 ### Contributors
 
@@ -212,18 +212,18 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Integration (`manifest.json`): `1.1.11-beta.5`
 - SPC FlexC Card: `1.1.3`
 
+### Changed
+
+- Group zone options by discovered area; compact zone shortcuts with accessible journal icons, including physical tamper zones with valid IDs.
+- Remove redundant leading timestamps from ATP and network log display text when a valid record timestamp exists, preserving the original response; color confirmed ATP success and failure messages by protocol ID, leaving normal closes and unknown messages neutral.
+- Use singular entry counts and milliseconds for sub-second reads. Disable unavailable equipment selectors and suppress the redundant read instruction when no equipment is available.
+
 ### Fixed
 
 - Stop forcibly refocusing replaced native journal selectors, which can reopen the iOS picker after a selection. Retain the existing connected journal DOM, cache, loading animation and ordinary scroll protections.
 - Bound journal controls to the card width, including long ATS, ATP and zone names; keep full option labels.
 - Use the ATS-local ATP sequence for both ATP journals and their shortcuts instead of the global ATP ID. Expose sequence metadata from the existing complete ATS status response on ATP diagnostics, without extra panel requests or entity ID changes.
 - Reveal the active Logs tab and scroll to the card header when a contextual shortcut opens a journal; prevent stale deferred scroll restoration from overriding explicit navigation.
-
-### Changed
-
-- Group zone options by discovered area; compact zone shortcuts with accessible journal icons, including physical tamper zones with valid IDs.
-- Remove redundant leading timestamps from ATP and network log display text when a valid record timestamp exists, preserving the original response; color confirmed ATP success and failure messages by protocol ID, leaving normal closes and unknown messages neutral.
-- Use singular entry counts and milliseconds for sub-second reads. Disable unavailable equipment selectors and suppress the redundant read instruction when no equipment is available.
 
 ### Tests
 
@@ -248,14 +248,14 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Integration (`manifest.json`): `1.1.11-beta.4`
 - SPC FlexC Card: `1.1.2`
 
+### Changed
+
+- Display the completed read duration, remove redundant raw timestamps and chevrons without additional details, and use the Home Assistant primary color for the read/refresh button.
+
 ### Fixed
 
 - Preserve the connected journal DOM during routine Home Assistant updates, so native selectors and loading animations are not reset. Keep the existing tab, scroll and layout protections for other views and continue updating the intrusion banner.
 - Keep the elapsed timer tied to the original request start, and retain scoped journal results and in-flight reads across card recreation in the same loaded page. Clear caches on user or permission changes; no persistent journal storage.
-
-### Changed
-
-- Display the completed read duration, remove redundant raw timestamps and chevrons without additional details, and use the Home Assistant primary color for the read/refresh button.
 
 ### Tests
 
