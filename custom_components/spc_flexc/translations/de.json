@@ -31,7 +31,7 @@
         "name": "Sabotagestörung"
       },
       "xbus_tamper_isolated": {
-        "name": "Sabotage isoliert"
+        "name": "Sabotage abgeschaltet"
       },
       "door_open": {
         "name": "Tür"
@@ -103,7 +103,7 @@
         "name": "Sperrung (Rohwert)"
       },
       "xbus_isolate_raw": {
-        "name": "Isolierung (Rohwert)"
+        "name": "Abschaltung (Rohwert)"
       },
       "door_last_access": {
         "name": "Letzter Zutritt",
@@ -164,7 +164,7 @@
       "message": "Ereignisspeicher {log} konnte nicht gelesen werden: {error}"
     },
     "area_not_ready_engineer": {
-      "message": "{area} kann nicht scharf geschaltet werden: Errichtermodus ist aktiv (SPC-Grund {reason})."
+      "message": "{area} kann nicht scharf geschaltet werden: Konfigurationsmodus ist aktiv (SPC-Grund {reason})."
     },
     "area_not_ready_zone": {
       "message": "{area} kann nicht scharf geschaltet werden: Meldergruppe {zone} (ID {zone_id}) ist nicht bereit (SPC-Grund {reason})."

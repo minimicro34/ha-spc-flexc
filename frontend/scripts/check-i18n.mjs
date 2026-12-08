@@ -33,4 +33,14 @@ for (const [key, value] of Object.entries(de)) {
   assert.ok(value.trim(), key);
   assert.deepEqual(placeholders(value), placeholders(en[key]), key);
 }
+// Preserve the distinction between an isolated state and inhibition, and the
+// terminology accepted in the initial native-speaker review.
+assert.equal(dict.de["state.isolated"], "Abgeschaltet");
+assert.equal(dict.de["panel_status.isolated"], "Abgeschaltet");
+assert.equal(dict.de["state.inhibited"], "Gesperrt");
+assert.equal(dict.de["state.not_isolated"], "Nicht isoliert");
+assert.equal(dict.de["panel_status.ethernet_link"], "Ethernet-Verbindungsalarm");
+assert.equal(dict.de["system.engineer_active"], "Konfigurationsmodus");
+assert.equal(de["entity.binary_sensor.xbus_tamper_isolated.name"], "Sabotage abgeschaltet");
+assert.ok(de["exceptions.area_not_ready_engineer.message"].includes("Konfigurationsmodus"));
 console.log("German locale, translation keys and placeholders verified.");

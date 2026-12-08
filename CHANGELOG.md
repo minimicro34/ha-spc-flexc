@@ -8,7 +8,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Add provisional German translations for the integration and bundled card, including Ethernet diagnostics and localized packet/data-size formatting ([#43](https://github.com/minimicro34/ha-spc-flexc/pull/43)). German alarm terminology remains subject to native-speaker review.
+- Add provisional German translations for the integration and bundled card, including Ethernet diagnostics and localized packet/data-size formatting ([#43](https://github.com/minimicro34/ha-spc-flexc/pull/43)). Incorporate the initial native-speaker terminology review by [@Ruffy121](https://github.com/Ruffy121) (system faults, tamper, isolation, partial arming and configuration mode); further German wording refinements are pending live Home Assistant review.
 
 ## [1.1.11-beta.10] - 2026-12-08
 
