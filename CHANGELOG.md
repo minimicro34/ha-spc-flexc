@@ -6,9 +6,35 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.9] - 2026-12-08
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.9`
+- SPC FlexC Card: `1.1.7`
+
 ### Added
 
-- Ethernet traffic counters: four diagnostic sensors, disabled by default, for packets and bytes sent and received (`GET_ETHERNET_STATUS`). Read at most every 5 minutes and only while one of them is enabled; `total_increasing`, so a panel restart counts as a reset (a possible wrap too; see the README).
+- Four optional Ethernet diagnostic sensors for packets and bytes sent and received (`GET_ETHERNET_STATUS`, [#45](https://github.com/minimicro34/ha-spc-flexc/pull/45)). No additional polling when all four are disabled; a shared read approximately every five minutes when enabled.
+- Add a collapsible Ethernet network section to the card's System tab, showing the four panel-scoped counter states and localized activation guidance in English, French, Italian and Swedish. Distinguish missing and unavailable entities; the card does not initiate panel reads.
+
+### Validation
+
+- Real-panel counter reads and reset on restart confirmed by ToFinToFun on SPC4300 firmware 3.14.1.
+- Maintainer validation on SPC4300 firmware 3.16.1 and browser rendering remains pending. Physical door and Nuki latency validation also remains pending.
+
+### Known limitations
+
+- Counter width is not yet confirmed. Home Assistant treats a rollover as a reset; increments between the last read and rollover may be omitted from long-term statistics.
+- The panel does not report Ethernet error or drop counters through this command.
+
+### Contributors
+
+- Special thanks to [@ToFinToFun](https://github.com/ToFinToFun) for implementing the Ethernet diagnostics, testing on real hardware, documenting counter behavior, and addressing all review feedback with additional regression tests ([#45](https://github.com/minimicro34/ha-spc-flexc/pull/45)).
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.8...v1.1.11-beta.9
+
+---
 
 ## [1.1.11-beta.8] - 2026-12-06
 
