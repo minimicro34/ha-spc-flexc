@@ -61,7 +61,10 @@ jobs:
           previous = next(v for v in stable if v.release[:2] < latest.release[:2])
           beta = next((v for v in ha_versions if v.is_prerelease
                        and not v.is_devrelease and v.release[:2] > latest.release[:2]), None)
-          targets = [("stable", latest), ("previous", previous), ("beta", beta)]
+          # Fixed proposed minimum; independent of the rolling release channels.
+          minimum = Version("2026.11.0")
+          targets = [("stable", latest), ("previous", previous), ("beta", beta),
+                     ("minimum", minimum)]
           wanted = {v for _, v in targets if v is not None}
           candidates = [v for v in versions(plugin) if v >= Version("2026.11.0")]
 
