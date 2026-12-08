@@ -58,6 +58,10 @@ Avoid recreating stable DOM elements during routine Home Assistant state updates
 
 Responsive layouts must use the available card width.
 
+## Localization
+
+The initial German terminology review by [Ruffy121](https://github.com/minimicro34/ha-spc-flexc/pull/43#issuecomment-7532386076) distinguishes an isolated status (Abgeschaltet) from the action to isolate (Abschalten). Preserve the distinction between isolation and inhibition, and keep terminology consistent between the bundled card and native Home Assistant translations where contexts match. The existing German labels `state.not_isolated` (Nicht isoliert) and `panel_status.ethernet_link` (Ethernet-Verbindungsalarm) are provisional and intentionally retained pending contextual review in a live Home Assistant dashboard. German real-browser validation is still pending; automated translation parity and formatting checks do not replace native-speaker review. Native panel-provided event texts are not translated by these changes.
+
 ## Panel journals
 
 Panel journal access is administrator-only.
@@ -89,6 +93,8 @@ Four optional, disabled-by-default diagnostic entities share a read-only Etherne
 Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes. Follow the repository-specific validation commands and coverage gate in AGENTS.md and CONTRIBUTING.md.
 
 ## Documentation maintenance
+
+Read the current integration version from `custom_components/spc_flexc/manifest.json` and the bundled card version from `frontend/package.json`; consult `CHANGELOG.md` and release tags for published version pairs. Do not duplicate changing current versions in this file. Historical versions may be recorded when they identify the conditions of verified technical observations.
 
 The README and CONTRIBUTING documentation currently describe command retry constraints differently.
 
