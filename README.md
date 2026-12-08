@@ -167,6 +167,10 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
 
+### Home Assistant compatibility testing
+
+Automated compatibility checks run daily against available Home Assistant environments. See the [Home Assistant compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for tested commits, versions, results, test counts and coverage. Automated results do not replace real-hardware validation.
+
 ---
 
 ## Requirements
