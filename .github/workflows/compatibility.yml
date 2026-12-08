@@ -230,12 +230,124 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python -m pytest -ra -W default::DeprecationWarning 2>&1 | tee compatibility.log
+          python -m pytest -ra -W default::DeprecationWarning --junitxml=compatibility.xml 2>&1 | tee compatibility.log
       - name: Preserve test results
         if: always() && matrix.plugin != ''
         uses: actions/upload-artifact@v6
         with:
           name: compatibility-${{ matrix.channel }}
-          path: compatibility.log
+          path: |
+            compatibility.log
+            compatibility.xml
           retention-days: 7
           if-no-files-found: ignore
+
+  publish-report:
+    needs: [discover, daily-check, compatibility]
+    if: ${{ always() && !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        if: needs.daily-check.outputs.run_tests == 'true'
+        continue-on-error: true
+        with:
+          pattern: compatibility-*
+          path: reports
+      - name: Publish compatibility history on dedicated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.discover.outputs.matrix }}
+          RUN_TESTS: ${{ needs.daily-check.outputs.run_tests }}
+          DISCOVERY: ${{ needs.discover.result }}
+          DAILY_CHECK: ${{ needs.daily-check.result }}
+        run: |
+          python - <<'PY'
+          import base64
+          import datetime
+          import json
+          import os
+          import pathlib
+          import urllib.error
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          branch = "compatibility-report"
+          def api(path, method="GET", data=None):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}{path}",
+                  data=json.dumps(data).encode() if data is not None else None,
+                  method=method,
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                           "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28",
+                           "Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.load(response)
+
+          jobs = api(f"/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+          rows = json.loads(os.environ["MATRIX"] or '{"include": []}')["include"]
+          stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+          url = f"https://github.com/{repo}/actions/runs/{run_id}/attempts/{attempt}"
+          lines = [f"## {stamp} — [run {run_id}, attempt {attempt}]({url})", "",
+                   f"Tested commit: `{sha}`", "",
+                   "| Channel | HA | pytest plugin | Status | Tests |",
+                   "|---|---|---|---|---|"]
+          for row in rows:
+              channel, ha, plugin = row["channel"], row["ha"], row["plugin"]
+              job = next((j for j in jobs if j["name"] == f"HA {channel} ({ha})"), {})
+              step = next((s for s in job.get("steps", [])
+                           if s["name"] == "Run Python compatibility tests"), {})
+              if not plugin:
+                  status = "NOT TESTED"
+              elif os.environ["DAILY_CHECK"] != "success":
+                  status = "NOT TESTED (discovery/check error)"
+              elif os.environ["RUN_TESTS"] != "true":
+                  status = "SKIPPED"
+              elif step.get("conclusion") == "success" and job.get("conclusion") == "success":
+                  status = "PASSED"
+              elif job.get("conclusion") == "failure":
+                  status = "FAILED"
+              else:
+                  status = "NOT TESTED"
+              counts = "—"
+              xml = pathlib.Path("reports") / f"compatibility-{channel}" / "compatibility.xml"
+              if xml.exists():
+                  root = ET.parse(xml).getroot()
+                  suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+                  totals = {k: sum(int(s.get(k, 0)) for s in suites)
+                            for k in ("tests", "failures", "errors", "skipped")}
+                  counts = ", ".join(f"{k}: {v}" for k, v in totals.items())
+              lines.append(f"| {channel} | {ha} | {plugin or '—'} | {status} | {counts} |")
+          if not rows:
+              lines.append("| — | — | — | NOT TESTED (discovery failed) | — |")
+          lines += ["", "Python target: 3.14. Coverage is not measured by this compatibility workflow.", ""]
+          try:
+              api(f"/git/ref/heads/{branch}")
+          except urllib.error.HTTPError as err:
+              if err.code != 404:
+                  raise
+              api("/git/refs", "POST", {"ref": f"refs/heads/{branch}", "sha": sha})
+          path = "/contents/COMPATIBILITY.md"
+          header = "# Home Assistant compatibility history\n\nNewest runs first. Skipped runs do not invalidate earlier results.\n\n"
+          payload = {"message": "docs: record compatibility run", "branch": branch}
+          try:
+              old = api(f"{path}?ref={branch}")
+              payload["sha"] = old["sha"]
+              previous = base64.b64decode(old["content"]).decode()
+              history = previous.removeprefix(header)
+          except urllib.error.HTTPError as err:
+              if err.code != 404:
+                  raise
+              history = ""
+          content = header + "\n".join(lines) + "\n" + history
+          payload["content"] = base64.b64encode(content.encode()).decode()
+          api(path, "PUT", payload)
+          PY
