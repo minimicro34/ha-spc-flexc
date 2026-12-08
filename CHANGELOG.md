@@ -24,10 +24,17 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Incorporate the initial native-speaker terminology review for system faults, tamper, isolation, partial arming and configuration mode. Keep native integration and card terminology aligned where contexts match.
 - No changes to the FlexC protocol, backend behavior, polling, or panel-provided event texts.
 
-### Validation
+### Tests
 
 - Add regression checks for translation key and placeholder parity, German locale selection, terminology and localized Ethernet counter formatting.
-- Maintainer confirmed the beta.10 Ethernet counter formatter in French on iPhone with SPC4300 firmware 3.16.1. German real-browser validation and further terminology refinements remain pending; `state.not_isolated` and `panel_status.ethernet_link` deliberately retain their provisional German wording.
+
+### Real-world validation
+
+- Maintainer confirmed the beta.10 Ethernet counter formatter in French on iPhone with SPC4300 firmware 3.16.1.
+
+### Known limitations
+
+- German real-browser validation and further terminology refinements remain pending; `state.not_isolated` and `panel_status.ethernet_link` deliberately retain their provisional German wording.
 
 ### Contributors
 
@@ -50,13 +57,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Automatically format data sizes with appropriate decimal (SI) or binary (IEC) units, respecting the unit already exposed by Home Assistant and avoiding double conversion.
 - Preserve zero, missing and unavailable states, panel scoping, underlying entity values, Recorder statistics and the existing polling behavior.
 
-### Validation
+### Real-world validation
 
 - Maintainer confirmed the four Ethernet counter states and the missing/unavailable/available transitions on SPC4300 firmware 3.16.1 with the beta.9 card on iPhone.
-- Real-browser validation of the new localized formatter remains pending. Physical door and Nuki latency validation also remains pending.
 
 ### Known limitations
 
+- Real-browser validation of the new localized formatter remains pending. Physical door and Nuki latency validation also remains pending.
 - Counter width remains unconfirmed; Ethernet error and drop counters are not reported by the panel through this command.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.9...v1.1.11-beta.10
@@ -79,13 +86,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Raise the supported Home Assistant minimum to `2026.11.0` and align HACS installation requirements. The fixed Minimum compatibility channel validates this version alongside Stable and Previous; older Home Assistant versions are outside the current support policy, not necessarily incompatible. See the [compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md).
 
-### Validation
+### Real-world validation
 
 - Real-panel counter reads and reset on restart confirmed by ToFinToFun on SPC4300 firmware 3.14.1.
-- Maintainer validation on SPC4300 firmware 3.16.1 and browser rendering remains pending. Physical door and Nuki latency validation also remains pending.
 
 ### Known limitations
 
+- Maintainer validation on SPC4300 firmware 3.16.1 and browser rendering remains pending. Physical door and Nuki latency validation also remains pending.
 - Counter width is not yet confirmed. Home Assistant treats a rollover as a reset; increments between the last read and rollover may be omitted from long-term statistics.
 - The panel does not report Ethernet error or drop counters through this command.
 
@@ -110,7 +117,11 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Tests
 
-- Add a bundled-card door rendering regression check. Physical door and Nuki latency validation remains pending.
+- Add a bundled-card door rendering regression check.
+
+### Known limitations
+
+- Physical door and Nuki latency validation remains pending.
 
 ### Contributors
 
@@ -142,8 +153,19 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Tests
 
-- Door backend regression tests and real-panel validation on SPC4300 firmware 3.14.1 by ToFinToFun (#35).
-- CI, HACS and Hassfest passed for the Lovelace changes (#39). Further physical door and card validation is pending.
+- Door backend regression tests (#35).
+
+### Validation
+
+- CI, HACS and Hassfest passed for the Lovelace changes (#39).
+
+### Real-world validation
+
+- Real-panel validation on SPC4300 firmware 3.14.1 by ToFinToFun (#35).
+
+### Known limitations
+
+- Further physical door and card validation is pending.
 
 ### Contributors
 
@@ -169,7 +191,14 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Tests
 
 - Added tests for translation key and placeholder parity across all four card languages, locale selection, browser fallback and known/unknown X-BUS labels.
-- Beta 5 hardware/UI validation on SPC4300 firmware 3.16.1, iPhone and Mac: all 13 targeted corrections confirmed, including ATS-local ATP selection, journal colors, singular counts, sub-second durations, empty access equipment handling, contextual shortcut navigation and retained results across Home Assistant navigation. A long-read anti-flicker regression test was not specifically repeated, and no physical access door was available.
+
+### Real-world validation
+
+- Beta 5 hardware/UI validation on SPC4300 firmware 3.16.1, iPhone and Mac: all 13 targeted corrections confirmed, including ATS-local ATP selection, journal colors, singular counts, sub-second durations, empty access equipment handling, contextual shortcut navigation and retained results across Home Assistant navigation.
+
+### Known limitations
+
+- A long-read anti-flicker regression test was not specifically repeated, and no physical access door was available.
 - Italian and Swedish wording is provisional pending native-speaker review.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.5...v1.1.11-beta.6
@@ -199,7 +228,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Tests
 
 - Added regression coverage for ATP sequence metadata and selection, grouped zones and tamper shortcuts, unavailable equipment, message colors and formatting, and explicit navigation versus routine scroll restoration.
+
+### Real-world validation
+
 - Beta 4 hardware/UI testing on SPC4300 firmware 3.16.1 and iPhone: seven journal types were read, access without configured doors was handled safely, cache survived tab/app switches and distinct journal/limit selections, pagination and contextual zone/ATS/ATP shortcuts worked. System read returned 50 of 1,000 records in 8.7 seconds; zone read returned 10 of 250 in 0.6 seconds. Identified native selector reopening, long-label overflow, ATP sequence mismatch and shortcut scroll positioning for this beta.
+
+### Known limitations
+
 - Beta 5 still requires browser and hardware retesting, particularly the ATS 2 / ATP 1 mapping. No physical access reader was available for an access-log read.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.4...v1.1.11-beta.5
@@ -226,7 +261,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Added regression tests for journal DOM identity, continued banner updates, unchanged rendering of other tabs, timer stability, cache survival and isolation, and non-redundant record details.
 
-- Beta 3 hardware test: system journal returned 100 of 1,000 records in approximately 30 seconds, with native French text and localized timestamps. The selector and cache regressions motivated this beta; browser and hardware retesting remain necessary.
+### Real-world validation
+
+- Beta 3 hardware test: system journal returned 100 of 1,000 records in approximately 30 seconds, with native French text and localized timestamps. The selector and cache regressions motivated this beta.
+
+### Known limitations
+
+- Browser and hardware retesting remain necessary.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.3...v1.1.11-beta.4
 
@@ -248,7 +289,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Added card tests for administrator access, explicit reads, panel selection, single-flight requests, cache isolation, timestamp and resistance formatting, escaping, and discarding responses after a user change.
 
-- Previous beta hardware validation on SPC4300 firmware 3.16.1: 13 reads across seven journal types, 2,159 panel records and 89 returned entries; no new FlexC errors observed. Wireless returned an empty journal; access logs were not tested because no physical doors are configured. This validates the backend, not the new card UI.
+### Real-world validation
+
+- Previous beta hardware validation on SPC4300 firmware 3.16.1: 13 reads across seven journal types, 2,159 panel records and 89 returned entries; no new FlexC errors observed. Wireless returned an empty journal.
+
+### Known limitations
+
+- Access logs were not tested because no physical doors are configured. This validates the backend, not the new card UI.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.2...v1.1.11-beta.3
 
