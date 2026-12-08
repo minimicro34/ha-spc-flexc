@@ -232,7 +232,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python -m pytest -ra -W default::DeprecationWarning --junitxml=compatibility.xml 2>&1 | tee compatibility.log
+          python -m pytest -ra -W default::DeprecationWarning --junitxml=compatibility.xml --cov=custom_components/spc_flexc --cov-report=term --cov-report=xml:coverage.xml --cov-fail-under=0 2>&1 | tee compatibility.log
       - name: Preserve test results
         if: always() && matrix.plugin != ''
         uses: actions/upload-artifact@v6
@@ -241,6 +241,7 @@ jobs:
           path: |
             compatibility.log
             compatibility.xml
+            coverage.xml
           retention-days: 7
           if-no-files-found: ignore
 
@@ -300,8 +301,8 @@ jobs:
           url = f"https://github.com/{repo}/actions/runs/{run_id}/attempts/{attempt}"
           lines = [f"## {stamp} — [run {run_id}, attempt {attempt}]({url})", "",
                    f"Tested commit: `{sha}`", "",
-                   "| Channel | HA | pytest plugin | Status | Tests |",
-                   "|---|---|---|---|---|"]
+                   "| Channel | HA | pytest plugin | Status | Tests | Coverage |",
+                   "|---|---|---|---|---|---|"]
           for row in rows:
               channel, ha, plugin = row["channel"], row["ha"], row["plugin"]
               job = next((j for j in jobs if j["name"] == f"HA {channel} ({ha})"), {})
@@ -327,10 +328,21 @@ jobs:
                   totals = {k: sum(int(s.get(k, 0)) for s in suites)
                             for k in ("tests", "failures", "errors", "skipped")}
                   counts = ", ".join(f"{k}: {v}" for k, v in totals.items())
-              lines.append(f"| {channel} | {ha} | {plugin or '—'} | {status} | {counts} |")
+              coverage = "—"
+              cov_xml = pathlib.Path("reports") / f"compatibility-{channel}" / "coverage.xml"
+              if status == "PASSED" and cov_xml.exists():
+                  try:
+                      cov_root = ET.parse(cov_xml).getroot()
+                      valid = int(cov_root.attrib["lines-valid"])
+                      covered = int(cov_root.attrib["lines-covered"])
+                      if valid > 0 and 0 <= covered <= valid:
+                          coverage = f"{100 * covered / valid:.2f}%"
+                  except (ET.ParseError, OSError, KeyError, ValueError) as err:
+                      print(f"::warning::Cannot read coverage for {channel}: {err}")
+              lines.append(f"| {channel} | {ha} | {plugin or '—'} | {status} | {counts} | {coverage} |")
           if not rows:
-              lines.append("| — | — | — | NOT TESTED (discovery failed) | — |")
-          lines += ["", "Python target: 3.14. Coverage is not measured by this compatibility workflow.", ""]
+              lines.append("| — | — | — | NOT TESTED (discovery failed) | — | — |")
+          lines += ["", "Python target: 3.14. Coverage: non-blocking Python line coverage of the integration. Compare only equivalent test suites on the same commit. Missing or unsuccessful measurements are shown as —. Normal CI coverage thresholds remain unchanged.", ""]
           try:
               api(f"/git/ref/heads/{branch}")
           except urllib.error.HTTPError as err:
