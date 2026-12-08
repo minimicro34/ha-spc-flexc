@@ -683,3 +683,37 @@ test("card selects Italian and Swedish locales, with English fallback", () => {
   browserCard._hass = { states: {}, locale: { language: "it" } };
   assert.equal(browserCard._t("logs.tab"), "Storici");
 });
+
+test("Ethernet counters use panel-scoped registry IDs, preserve zero and distinguish missing and unavailable", () => {
+  const card = new (cardClass())();
+  card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
+  const local = ["sensor.renamed_tx", "sensor.local_rx", "sensor.local_data"];
+  card._panelEntityIds = () => new Set(local);
+  card._scopedStates = () => [
+    { entityId: local[0], registryEntry: { unique_id: "panel_a_ethernet_tx_packets" }, stateObj: { state: "0", attributes: { unit_of_measurement: "packets" } } },
+    { entityId: local[1], registryEntry: { unique_id: "panel_a_ethernet_rx_packets" }, stateObj: { state: "unavailable", attributes: {} } },
+    { entityId: local[2], registryEntry: { unique_id: "panel_a_ethernet_rx_bytes" }, stateObj: { state: "12.5", attributes: { unit_of_measurement: "MB" } } },
+    { entityId: "sensor.other_panel", registryEntry: { unique_id: "panel_b_ethernet_tx_bytes" }, stateObj: { state: "999999", attributes: { unit_of_measurement: "B" } } },
+  ];
+  const html = card._renderEthernetCounters();
+  assert.match(html, /data-system-detail-key="ethernet-counters"/);
+  assert.match(html, /network.available_count:2/);
+  assert.match(html, /0 packets/);
+  assert.match(html, /12.5 MB/);
+  assert.match(html, /system.state_unknown/);
+  assert.match(html, /system.entity_missing/);
+  assert.match(html, /network.enable_hint/);
+  assert.doesNotMatch(html, /999999/);
+});
+
+test("Ethernet counters show activation guidance when absent, not when scope is unknown", () => {
+  const card = new (cardClass())();
+  card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
+  card._scopedStates = () => [];
+  card._panelEntityIds = () => new Set();
+  assert.match(card._renderEthernetCounters(), /network.available_count:0/);
+  assert.match(card._renderEthernetCounters(), /network.enable_hint/);
+  card._panelEntityIds = () => null;
+  assert.match(card._renderEthernetCounters(), /system.state_unknown/);
+  assert.doesNotMatch(card._renderEthernetCounters(), /network.enable_hint/);
+});
