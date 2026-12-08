@@ -420,8 +420,6 @@ available entities, alarm behaviour, controls, diagnostics or known
 limitations. Update `CHANGELOG.md` for user-visible changes intended for a
 release.
 
----
-
 ### Changelog and release notes
 
 Use the following order in both the changelog and published release notes,
