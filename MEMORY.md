@@ -84,15 +84,9 @@ Private technical research and non-public source material must remain outside th
 
 Four optional, disabled-by-default diagnostic entities share a read-only Ethernet counter snapshot. Polling is tied to enabled entities and the existing coordinator operation lock, with a nominal five-minute interval. A transport failure before the read invalidates the snapshot; unsupported replies are scoped to the session that answered. Counter resets after panel restart were observed on SPC4300 firmware 3.14.1; rollover width remains unconfirmed and statistics may miss increments at rollover. The card displays existing panel-scoped entity states only, using registry unique IDs rather than localized names. It does not activate entities or request extra panel reads.
 
-## Validation
+## Validation knowledge
 
-`make check` includes Python validation and bundled card regression tests.
-
-`make coverage` is separate and must also pass.
-
-The minimum coverage threshold is 80%.
-
-Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes.
+Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes. Follow the repository-specific validation commands and coverage gate in AGENTS.md and CONTRIBUTING.md.
 
 ## Documentation maintenance
 
@@ -104,24 +98,9 @@ The existing `docs/EVENT_TABLE.md` remains the reference for published event doc
 
 Additional protocol documentation requires explicit maintainer approval.
 
-## Release continuity
-
-Preserve the existing signed release process and GPG signing.
-
-The integration and bundled card are released together.
-
-Wait for all applicable pull request checks before merging, including documentation-only changes.
-
 ## Home Assistant compatibility
 
-Use the official `pytest-homeassistant` plugin with Python 3.14.
-Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings from HA HTTP server and backoff remain visible.
+Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings from the HA HTTP server and backoff have been observed; consult current logs rather than assuming they persist.
 Automated compatibility tests validate the selected Home Assistant environments; the supported minimum is an explicit maintainer policy. These tests do not replace real-hardware validation or prove that untested older versions are incompatible.
 
-## Automated compatibility reporting
-
-Daily compatibility discovery runs at 06:30 UTC for Stable, Previous, Beta, a fixed Minimum and conditional Baseline. The supported minimum is Home Assistant 2026.11.0, validated by the Minimum channel; this is a support policy, not proof that earlier versions are incompatible. Scheduled tests are conditional on available matching environments and previous successful tests for the current commit. Manual and applicable PR runs remain supported.
-
-The automated [COMPATIBILITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) history on the dedicated branch records tested commits, HA/plugin versions, statuses and available JUnit counts. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. Compatibility reports include non-blocking Python line coverage of the integration. Compare equivalent test suites on the same commit across HA versions. Normal CI coverage thresholds remain authoritative. Consult the corresponding CI runs for current results and coverage; do not duplicate changing figures here.
-
-Maintain this file manually for technical decisions, implementation constraints and hardware validation. Monitoring remains read-only.
+For permanent validation, support and release rules, see AGENTS.md and CONTRIBUTING.md. Consult the generated [COMPATIBILITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for automated results rather than recording changing CI metrics here.
