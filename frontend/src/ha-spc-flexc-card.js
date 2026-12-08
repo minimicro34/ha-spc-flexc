@@ -1741,6 +1741,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
       powerSection,
@@ -2167,6 +2168,101 @@ class SpcFlexCCard extends HTMLElement {
         ${this._escapeHtml(label)}
       </button>
     `).join("")}</div>`;
+  }
+
+  _formatEthernetCounter(key, stateObj) {
+    const raw = this._valueWithUnit(stateObj);
+    if (raw === null) return null;
+
+    const state = String(stateObj.state).trim();
+    const unit = String(stateObj.attributes?.unit_of_measurement || "").trim();
+    const language = spcFlexCLanguage(this._hass);
+    const requestedLocale = String(this._locale() || language).replaceAll("_", "-");
+    let locale = language;
+    try {
+      if (requestedLocale.toLowerCase().split("-")[0] === language) {
+        locale = Intl.getCanonicalLocales(requestedLocale)[0] || language;
+      }
+    } catch {
+      // Invalid or unsupported locale: use the card's resolved language.
+    }
+
+    if (key.endsWith("_packets")) {
+      if (unit && unit !== "packets") return raw;
+      if (!/^\d+$/.test(state)) return null;
+      const count = BigInt(state);
+      const formatted = new Intl.NumberFormat(locale).format(count);
+      const label = this._t(count === 1n ? "network.unit.packet.one" : "network.unit.packet.other");
+      return `${formatted} ${label}`;
+    }
+
+    // HA may already expose a converted data-size unit. Respect that unit
+    // and its SI/IEC family rather than assuming every state is in bytes.
+    const decimal = ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
+    const binary = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"];
+    const normalized = unit === "KB" ? "kB" : unit;
+    const units = normalized !== "B" && binary.includes(normalized) ? binary : decimal;
+    const base = units === binary ? 1024 : 1000;
+    let index = units.indexOf(normalized);
+    if (index < 0) return raw; // Unknown/missing unit: no guessed conversion.
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(state)) return null;
+    let value = Number(state);
+    if (!Number.isFinite(value) || value < 0) return null;
+    if (value === 0) index = 0;
+    while (value > 0 && value < 1 && index > 0) {
+      value *= base;
+      index--;
+    }
+    while (value >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    // Avoid displaying 1000 MB (or 1024 MiB) at a rounding boundary.
+    if (Math.round(value * 100) / 100 >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    const formatted = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
+      ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
+    }).format(value);
+    return `${formatted} ${this._t("network.unit." + units[index])}`;
+  }
+
+  _renderEthernetCounters() {
+    const panelIds = this._panelEntityIds();
+    const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
+      panelIds.has(entityId) && entityId.startsWith("sensor.")
+    ) : [];
+    const keys = ["tx_packets", "tx_bytes", "rx_packets", "rx_bytes"];
+    let available = 0;
+    let missing = 0;
+    const rows = keys.map((key) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}`)
+      );
+      const value = this._formatEthernetCounter(key, match?.stateObj);
+      if (value !== null) available++;
+      if (!match) missing++;
+      const label = this._t(`network.${key}`);
+      return this._technicalLine(
+        label,
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+
+    return `<div class="technical-section" data-technical-section="ethernet-counters">
+      <div class="technical-section-title">${this._t("network.title")}</div>
+      <details class="system-detail-card" data-system-detail-key="ethernet-counters">
+        <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
+        <div class="system-detail-body">
+          ${rows}
+          ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
+          <div class="muted">${this._t("network.note")}</div>
+        </div>
+      </details>
+    </div>`;
   }
 
   _panelStatusSnapshot() {

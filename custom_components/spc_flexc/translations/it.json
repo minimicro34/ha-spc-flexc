@@ -113,6 +113,18 @@
           "exit_granted": "Uscita consentita",
           "exit_denied": "Uscita negata"
         }
+      },
+      "ethernet_tx_packets": {
+        "name": "Pacchetti Ethernet inviati"
+      },
+      "ethernet_tx_bytes": {
+        "name": "Dati Ethernet inviati"
+      },
+      "ethernet_rx_packets": {
+        "name": "Pacchetti Ethernet ricevuti"
+      },
+      "ethernet_rx_bytes": {
+        "name": "Dati Ethernet ricevuti"
       }
     },
     "button": {

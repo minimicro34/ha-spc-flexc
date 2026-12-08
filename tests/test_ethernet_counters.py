@@ -1,0 +1,249 @@
+"""GET_ETHERNET_STATUS traffic counters (read-only, disabled by default)."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from homeassistant.components.sensor import SensorStateClass
+from homeassistant.const import EntityCategory
+
+from custom_components.spc_flexc.const import ETHERNET_COUNTER_INTERVAL
+from custom_components.spc_flexc.coordinator import SpcFlexCCoordinator
+from custom_components.spc_flexc.flexc.connection import FlexCCommandTimeout
+from custom_components.spc_flexc.flexc.flexml import FlexMLError, FlexMLReplyError
+from custom_components.spc_flexc.flexc.panel_status import (
+    ETHERNET_COUNTERS,
+    build_ethernet_status_command,
+    parse_ethernet_counters,
+)
+from custom_components.spc_flexc.models import SpcState
+from custom_components.spc_flexc.sensor import (
+    ETHERNET_COUNTER_DESCRIPTIONS,
+    SpcEthernetCounterSensor,
+)
+
+# Reply shape from an SPC4300 (firmware 3.14.1); addresses replaced.
+REPLY = (
+    '<FLEXML_REPLY VER="1.0"><REPLY_GET_ETHERNET_STATUS RESULT="0" CMD_RESULT="OK">'
+    '<ETHERNET_STATUS FITTED="1" STATE="1" DHCP_ENABLED="1" '
+    'MAC_ADDRESS="00:00:5E:00:53:01" IP_ADDRESS="192.0.2.10" '
+    'NETMASK="255.255.255.0" GATEWAY="192.0.2.1" TX_PACKETS="1493061" '
+    'TX_BYTES="596231074" RX_PACKETS="1390692" RX_BYTES="223018868" />'
+    "</REPLY_GET_ETHERNET_STATUS></FLEXML_REPLY>"
+)
+COUNTERS = {
+    "TX_PACKETS": 1493061,
+    "TX_BYTES": 596231074,
+    "RX_PACKETS": 1390692,
+    "RX_BYTES": 223018868,
+}
+
+
+def test_build_command() -> None:
+    assert "<CMD_GET_ETHERNET_STATUS />" in build_ethernet_status_command("u", "p")
+
+
+def test_parse_keeps_only_the_counters() -> None:
+    assert parse_ethernet_counters(REPLY) == COUNTERS
+
+
+def test_parse_skips_invalid_counters() -> None:
+    reply = REPLY.replace('TX_BYTES="596231074"', 'TX_BYTES="-1"').replace(
+        'RX_PACKETS="1390692"', 'RX_PACKETS="x"'
+    )
+    assert parse_ethernet_counters(reply) == {
+        "TX_PACKETS": 1493061,
+        "RX_BYTES": 223018868,
+    }
+
+
+def test_parse_error_raises() -> None:
+    with pytest.raises(FlexMLReplyError):
+        parse_ethernet_counters(
+            '<FLEXML_REPLY VER="1.0"><REPLY_GET_ETHERNET_STATUS RESULT="65" />'
+            "</FLEXML_REPLY>"
+        )
+
+
+def _coordinator(listeners: int = 1, generation: int = 1) -> MagicMock:
+    coordinator = MagicMock()
+    coordinator.state = SpcState()
+    coordinator._ethernet_counter_listeners = listeners
+    coordinator._ethernet_counters_read_at = None
+    coordinator._ethernet_unsupported_generation = None
+    coordinator.client.session_generation = generation
+    coordinator.client.async_get_ethernet_counters = AsyncMock(
+        return_value=dict(COUNTERS)
+    )
+    return coordinator
+
+
+async def _read(coordinator) -> None:
+    await SpcFlexCCoordinator._async_read_ethernet_counters_locked(coordinator)
+
+
+@pytest.mark.asyncio
+async def test_not_read_without_an_enabled_sensor() -> None:
+    coordinator = _coordinator(listeners=0)
+    await _read(coordinator)
+    coordinator.client.async_get_ethernet_counters.assert_not_awaited()
+    assert coordinator.state.ethernet_counters == {}
+
+
+@pytest.mark.asyncio
+async def test_read_at_most_once_per_interval() -> None:
+    coordinator = _coordinator()
+    path = "custom_components.spc_flexc.coordinator.time.monotonic"
+    with patch(path, return_value=1000.0):
+        await _read(coordinator)
+    assert coordinator.state.ethernet_counters == COUNTERS
+    with patch(path, return_value=1000.0 + ETHERNET_COUNTER_INTERVAL - 6):
+        await _read(coordinator)
+    assert coordinator.client.async_get_ethernet_counters.await_count == 1
+    with patch(path, return_value=1000.0 + ETHERNET_COUNTER_INTERVAL - 5):
+        await _read(coordinator)
+    assert coordinator.client.async_get_ethernet_counters.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["17", "65", "103"])
+async def test_unsupported_reply_stops_the_read_for_this_session(code) -> None:
+    coordinator = _coordinator()
+    coordinator.client.async_get_ethernet_counters = AsyncMock(
+        side_effect=FlexMLReplyError("failed", code=code)
+    )
+    await _read(coordinator)
+    coordinator._ethernet_counters_read_at = None
+    await _read(coordinator)
+    assert coordinator.client.async_get_ethernet_counters.await_count == 1
+    assert coordinator._ethernet_unsupported_generation == 1
+
+    coordinator.client.session_generation = 2
+    await _read(coordinator)
+    assert coordinator.client.async_get_ethernet_counters.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [FlexMLError("invalid reply"), FlexCCommandTimeout("timeout")]
+)
+async def test_failed_read_clears_the_counters(error) -> None:
+    coordinator = _coordinator()
+    await _read(coordinator)
+    assert coordinator.state.ethernet_counters == COUNTERS
+    coordinator._ethernet_counters_read_at = None
+    coordinator.client.async_get_ethernet_counters = AsyncMock(side_effect=error)
+    await _read(coordinator)
+    assert coordinator.state.ethernet_counters == {}
+    assert coordinator._ethernet_unsupported_generation is None
+
+
+def test_listener_registration_resets_the_interval_and_clears_on_last() -> None:
+    coordinator = MagicMock()
+    coordinator.state = SpcState()
+    coordinator._ethernet_counter_listeners = 0
+    coordinator._ethernet_counters_read_at = 1000.0
+    first = SpcFlexCCoordinator.register_ethernet_counter_listener(coordinator)
+    second = SpcFlexCCoordinator.register_ethernet_counter_listener(coordinator)
+    assert coordinator._ethernet_counter_listeners == 2
+    assert coordinator._ethernet_counters_read_at is None
+    coordinator.state.ethernet_counters = dict(COUNTERS)
+    first()
+    assert coordinator.state.ethernet_counters == COUNTERS
+    second()
+    assert coordinator._ethernet_counter_listeners == 0
+    assert coordinator.state.ethernet_counters == {}
+
+
+def test_sensors() -> None:
+    coordinator = MagicMock()
+    coordinator.entry.entry_id = "entry"
+    coordinator.data = SpcState()
+    coordinator.last_update_success = True
+    assert {d.key for d in ETHERNET_COUNTER_DESCRIPTIONS} == set(ETHERNET_COUNTERS)
+    sensors = [
+        SpcEthernetCounterSensor(coordinator, description)
+        for description in ETHERNET_COUNTER_DESCRIPTIONS
+    ]
+    for sensor in sensors:
+        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+        assert sensor.state_class is SensorStateClass.TOTAL_INCREASING
+        assert sensor.available is False
+        assert sensor.native_value is None
+    assert len({sensor.unique_id for sensor in sensors}) == 4
+
+    coordinator.data.ethernet_counters = dict(COUNTERS)
+    for sensor in sensors:
+        assert sensor.available is True
+        assert sensor.native_value == COUNTERS[sensor.entity_description.key]
+
+
+def test_parse_rejects_non_ascii_digits() -> None:
+    # "²".isdigit() is True, but int("²") raises.
+    reply = REPLY.replace('TX_BYTES="596231074"', 'TX_BYTES="5²"')
+    assert "TX_BYTES" not in parse_ethernet_counters(reply)
+
+
+@pytest.mark.asyncio
+async def test_unsupported_reply_after_a_reconnect_keeps_the_new_session() -> None:
+    coordinator = _coordinator(generation=1)
+
+    async def reconnect_then_unsupported():
+        coordinator.client.session_generation = 2
+        raise FlexMLReplyError("failed", code="65")
+
+    coordinator.client.async_get_ethernet_counters = reconnect_then_unsupported
+    await _read(coordinator)
+    assert coordinator._ethernet_unsupported_generation == 2
+
+
+@pytest.mark.asyncio
+async def test_reply_after_the_last_sensor_was_disabled_is_dropped() -> None:
+    coordinator = _coordinator()
+
+    async def disabled_while_reading():
+        coordinator._ethernet_counter_listeners = 0
+        return dict(COUNTERS)
+
+    coordinator.client.async_get_ethernet_counters = disabled_while_reading
+    await _read(coordinator)
+    assert coordinator.state.ethernet_counters == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_answered", [True, False])
+async def test_transport_failure_before_the_read_clears_the_counters(
+    status_answered,
+) -> None:
+    class _Lock:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *exc):
+            return False
+
+    coordinator = MagicMock()
+    coordinator.state = SpcState()
+    coordinator.state.ethernet_counters = dict(COUNTERS)
+    coordinator._ethernet_counters_read_at = 1000.0
+    coordinator._client_operation_lock = _Lock()
+    coordinator._ats_discovery_complete = False
+    coordinator._area_discovery_complete = False
+    coordinator._discovery_requested = False
+    coordinator.client.async_ensure_connected = AsyncMock()
+    coordinator.client.async_get_panel_summary = AsyncMock(return_value={})
+    coordinator.client.async_get_alert_status = AsyncMock(return_value=[])
+    coordinator._async_read_system_alerts_locked = AsyncMock(
+        return_value=status_answered
+    )
+    coordinator._async_read_ethernet_counters_locked = AsyncMock()
+
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+
+    if status_answered:
+        coordinator._async_read_ethernet_counters_locked.assert_awaited_once()
+        assert coordinator.state.ethernet_counters == COUNTERS
+    else:
+        coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
+        assert coordinator.state.ethernet_counters == {}
+        assert coordinator._ethernet_counters_read_at is None

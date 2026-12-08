@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.1.7";
+const CARD_VERSION = "1.1.9";
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -1741,6 +1741,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
       powerSection,
@@ -2167,6 +2168,101 @@ class SpcFlexCCard extends HTMLElement {
         ${this._escapeHtml(label)}
       </button>
     `).join("")}</div>`;
+  }
+
+  _formatEthernetCounter(key, stateObj) {
+    const raw = this._valueWithUnit(stateObj);
+    if (raw === null) return null;
+
+    const state = String(stateObj.state).trim();
+    const unit = String(stateObj.attributes?.unit_of_measurement || "").trim();
+    const language = spcFlexCLanguage(this._hass);
+    const requestedLocale = String(this._locale() || language).replaceAll("_", "-");
+    let locale = language;
+    try {
+      if (requestedLocale.toLowerCase().split("-")[0] === language) {
+        locale = Intl.getCanonicalLocales(requestedLocale)[0] || language;
+      }
+    } catch {
+      // Invalid or unsupported locale: use the card's resolved language.
+    }
+
+    if (key.endsWith("_packets")) {
+      if (unit && unit !== "packets") return raw;
+      if (!/^\d+$/.test(state)) return null;
+      const count = BigInt(state);
+      const formatted = new Intl.NumberFormat(locale).format(count);
+      const label = this._t(count === 1n ? "network.unit.packet.one" : "network.unit.packet.other");
+      return `${formatted} ${label}`;
+    }
+
+    // HA may already expose a converted data-size unit. Respect that unit
+    // and its SI/IEC family rather than assuming every state is in bytes.
+    const decimal = ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
+    const binary = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"];
+    const normalized = unit === "KB" ? "kB" : unit;
+    const units = normalized !== "B" && binary.includes(normalized) ? binary : decimal;
+    const base = units === binary ? 1024 : 1000;
+    let index = units.indexOf(normalized);
+    if (index < 0) return raw; // Unknown/missing unit: no guessed conversion.
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(state)) return null;
+    let value = Number(state);
+    if (!Number.isFinite(value) || value < 0) return null;
+    if (value === 0) index = 0;
+    while (value > 0 && value < 1 && index > 0) {
+      value *= base;
+      index--;
+    }
+    while (value >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    // Avoid displaying 1000 MB (or 1024 MiB) at a rounding boundary.
+    if (Math.round(value * 100) / 100 >= base && index < units.length - 1) {
+      value /= base;
+      index++;
+    }
+    const formatted = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
+      ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
+    }).format(value);
+    return `${formatted} ${this._t("network.unit." + units[index])}`;
+  }
+
+  _renderEthernetCounters() {
+    const panelIds = this._panelEntityIds();
+    const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
+      panelIds.has(entityId) && entityId.startsWith("sensor.")
+    ) : [];
+    const keys = ["tx_packets", "tx_bytes", "rx_packets", "rx_bytes"];
+    let available = 0;
+    let missing = 0;
+    const rows = keys.map((key) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}`)
+      );
+      const value = this._formatEthernetCounter(key, match?.stateObj);
+      if (value !== null) available++;
+      if (!match) missing++;
+      const label = this._t(`network.${key}`);
+      return this._technicalLine(
+        label,
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+
+    return `<div class="technical-section" data-technical-section="ethernet-counters">
+      <div class="technical-section-title">${this._t("network.title")}</div>
+      <details class="system-detail-card" data-system-detail-key="ethernet-counters">
+        <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
+        <div class="system-detail-body">
+          ${rows}
+          ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
+          <div class="muted">${this._t("network.note")}</div>
+        </div>
+      </details>
+    </div>`;
   }
 
   _panelStatusSnapshot() {
@@ -4729,6 +4825,33 @@ SpcFlexCCard.prototype._render = function () {
 
 const SPC_FLEXC_CARD_TRANSLATIONS = {
   fr: {
+    "network.unit.packet.one": "paquet",
+    "network.unit.packet.other": "paquets",
+    "network.unit.B": "o",
+    "network.unit.kB": "ko",
+    "network.unit.MB": "Mo",
+    "network.unit.GB": "Go",
+    "network.unit.TB": "To",
+    "network.unit.PB": "Po",
+    "network.unit.EB": "Eo",
+    "network.unit.ZB": "Zo",
+    "network.unit.YB": "Yo",
+    "network.unit.KiB": "Kio",
+    "network.unit.MiB": "Mio",
+    "network.unit.GiB": "Gio",
+    "network.unit.TiB": "Tio",
+    "network.unit.PiB": "Pio",
+    "network.unit.EiB": "Eio",
+    "network.unit.ZiB": "Zio",
+    "network.unit.YiB": "Yio",
+    "network.title": "Réseau Ethernet",
+    "network.tx_packets": "Paquets Ethernet envoyés",
+    "network.tx_bytes": "Données Ethernet envoyées",
+    "network.rx_packets": "Paquets Ethernet reçus",
+    "network.rx_bytes": "Données Ethernet reçues",
+    "network.available_count": "{count}/4 compteurs disponibles",
+    "network.enable_hint": "Activez les capteurs Ethernet souhaités dans Paramètres → Appareils et services → SPC FlexC → Entités, puis rechargez l’intégration ou le tableau de bord si nécessaire.",
+    "network.note": "Lecture environ toutes les 5 minutes si au moins un compteur est activé. Aucun compteur d’erreurs ou de pertes de paquets n’est fourni.",
     "door.contact": "Position de la porte",
     "door.contact.on": "Ouverte",
     "door.contact.off": "Fermée",
@@ -4993,6 +5116,33 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Les secteurs sont récupérés depuis l'entité d'alarme. Les détecteurs SPC sont découverts automatiquement parmi les binary_sensor possédant les attributs zone_id, area_id et spc_zone_type. Les diagnostics et informations techniques sont rattachés à la même intégration via les registres Home Assistant quand ceux-ci sont disponibles.",
   },
   en: {
+    "network.unit.packet.one": "packet",
+    "network.unit.packet.other": "packets",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
+    "network.title": "Ethernet network",
+    "network.tx_packets": "Ethernet packets sent",
+    "network.tx_bytes": "Ethernet data sent",
+    "network.rx_packets": "Ethernet packets received",
+    "network.rx_bytes": "Ethernet data received",
+    "network.available_count": "{count}/4 counters available",
+    "network.enable_hint": "Enable the desired Ethernet sensors under Settings → Devices & services → SPC FlexC → Entities, then reload the integration or dashboard if needed.",
+    "network.note": "Read approximately every 5 minutes if at least one counter is enabled. No error or packet loss counters are reported.",
     "door.contact": "Door position",
     "door.contact.on": "Open",
     "door.contact.off": "Closed",
@@ -5257,6 +5407,33 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Areas are read from the alarm entity. SPC detectors are discovered automatically from binary_sensor entities exposing zone_id, area_id and spc_zone_type. Diagnostics and technical information are associated with the same integration through the Home Assistant registries when available.",
   },
   it: {
+    "network.unit.packet.one": "pacchetto",
+    "network.unit.packet.other": "pacchetti",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
+    "network.title": "Rete Ethernet",
+    "network.tx_packets": "Pacchetti Ethernet inviati",
+    "network.tx_bytes": "Dati Ethernet inviati",
+    "network.rx_packets": "Pacchetti Ethernet ricevuti",
+    "network.rx_bytes": "Dati Ethernet ricevuti",
+    "network.available_count": "{count}/4 contatori disponibili",
+    "network.enable_hint": "Abilita i sensori Ethernet desiderati in Impostazioni → Dispositivi e servizi → SPC FlexC → Entità, quindi ricarica l’integrazione o la dashboard se necessario.",
+    "network.note": "Lettura ogni 5 minuti circa se almeno un contatore è abilitato. Non sono disponibili contatori di errori o pacchetti persi.",
     "door.contact": "Posizione porta",
     "door.contact.on": "Aperta",
     "door.contact.off": "Chiusa",
@@ -5521,6 +5698,33 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Le aree sono lette dall'entità allarme. I rilevatori SPC vengono rilevati automaticamente tra le entità binary_sensor con gli attributi zone_id, area_id e spc_zone_type. La diagnostica e le informazioni tecniche sono associate alla stessa integrazione tramite i registri di Home Assistant, quando disponibili.",
   },
   sv: {
+    "network.unit.packet.one": "paket",
+    "network.unit.packet.other": "paket",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
+    "network.title": "Ethernet-nätverk",
+    "network.tx_packets": "Ethernet skickade paket",
+    "network.tx_bytes": "Ethernet skickad data",
+    "network.rx_packets": "Ethernet mottagna paket",
+    "network.rx_bytes": "Ethernet mottagen data",
+    "network.available_count": "{count}/4 räknare tillgängliga",
+    "network.enable_hint": "Aktivera önskade Ethernet-sensorer under Inställningar → Enheter och tjänster → SPC FlexC → Entiteter och ladda om integrationen eller instrumentpanelen vid behov.",
+    "network.note": "Avläsning ungefär var femte minut om minst en räknare är aktiverad. Inga räknare för fel eller paketförlust rapporteras.",
     "door.contact": "Dörrläge",
     "door.contact.on": "Öppen",
     "door.contact.off": "Stängd",
@@ -5785,6 +5989,33 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Områden läses från larmentiteten. SPC-detektorer upptäcks automatiskt bland binary_sensor-entiteter med attributen zone_id, area_id och spc_zone_type. Diagnostik och teknisk information kopplas till samma integration via Home Assistants register när dessa är tillgängliga.",
   },
   de: {
+    "network.unit.packet.one": "Paket",
+    "network.unit.packet.other": "Pakete",
+    "network.title": "Ethernet-Netzwerk",
+    "network.tx_packets": "Gesendete Ethernet-Pakete",
+    "network.tx_bytes": "Gesendete Ethernet-Daten",
+    "network.rx_packets": "Empfangene Ethernet-Pakete",
+    "network.rx_bytes": "Empfangene Ethernet-Daten",
+    "network.available_count": "{count}/4 Zähler verfügbar",
+    "network.enable_hint": "Aktivieren Sie die gewünschten Ethernet-Sensoren unter Einstellungen → Geräte & Dienste → SPC FlexC → Entitäten und laden Sie bei Bedarf die Integration oder das Dashboard neu.",
+    "network.note": "Auslesen etwa alle 5 Minuten, wenn mindestens ein Zähler aktiviert ist. Es werden keine Fehler- oder Paketverlustzähler gemeldet.",
+    "network.unit.B": "B",
+    "network.unit.kB": "kB",
+    "network.unit.MB": "MB",
+    "network.unit.GB": "GB",
+    "network.unit.TB": "TB",
+    "network.unit.PB": "PB",
+    "network.unit.EB": "EB",
+    "network.unit.ZB": "ZB",
+    "network.unit.YB": "YB",
+    "network.unit.KiB": "KiB",
+    "network.unit.MiB": "MiB",
+    "network.unit.GiB": "GiB",
+    "network.unit.TiB": "TiB",
+    "network.unit.PiB": "PiB",
+    "network.unit.EiB": "EiB",
+    "network.unit.ZiB": "ZiB",
+    "network.unit.YiB": "YiB",
     "door.contact": "Türposition",
     "door.contact.on": "Offen",
     "door.contact.off": "Geschlossen",

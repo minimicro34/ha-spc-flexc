@@ -8,7 +8,8 @@
 [![CI](https://github.com/minimicro34/ha-spc-flexc/actions/workflows/ci.yml/badge.svg)](https://github.com/minimicro34/ha-spc-flexc/actions/workflows/ci.yml)
 [![Hassfest](https://github.com/minimicro34/ha-spc-flexc/actions/workflows/hassfest.yml/badge.svg)](https://github.com/minimicro34/ha-spc-flexc/actions/workflows/hassfest.yml)
 [![HACS](https://img.shields.io/badge/HACS-Default-blue.svg)](https://hacs.xyz/)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.8%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Compatibility report](https://img.shields.io/badge/Compatibility-Report-41BDF5.svg)](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-☕-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/minimicro34)
 [![License](https://img.shields.io/github/license/minimicro34/ha-spc-flexc)](LICENSE)
 
@@ -36,6 +37,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Features](#features)
 - [Supported systems](#supported-systems)
 - [Compatibility](#compatibility)
+  - [Home Assistant compatibility testing](#home-assistant-compatibility-testing)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [SPC configuration](#spc-configuration)
@@ -130,7 +132,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - Home Assistant device grouping
 - UI configuration and reconfiguration flows
 - HACS-compatible repository structure
-- English, French, Italian and Swedish translations
+- English, French, Italian, Swedish and German translations
 
 ---
 
@@ -167,13 +169,17 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
 
+### Home Assistant compatibility testing
+
+The supported Home Assistant minimum is **2026.11.0**, validated by the fixed Minimum channel. Older versions may still work but are outside the current tested support policy. Automated compatibility checks run daily against available Home Assistant environments. See the [Home Assistant compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for tested commits, versions, results, test counts and coverage. Automated results do not replace real-hardware validation.
+
 ---
 
 ## Requirements
 
 You need:
 
-- Home Assistant;
+- Home Assistant 2026.11.0 or newer (supported minimum);
 - a compatible SPC panel with FlexC support;
 - network connectivity between the SPC panel and Home Assistant;
 - an available FlexC ATS / ATP configuration;
@@ -319,6 +325,16 @@ Availability is hardware- and firmware-dependent.
 
 The **Panel status diagnostics** sensor exposes the timestamp of the latest successful `CMD_STATUS_PANEL` snapshot, with `system_alerts` and `ethernet` attributes. The bundled card shows these in a collapsible System section. Active conditions, latched alerts, inhibition and isolation are separate flags; a clear bit is not proof that the corresponding hardware is installed. This snapshot is distinct from real-time event-driven fault entities. Missing or failed reads leave the snapshot unknown without clearing existing fault entities. Ethernet values are reported configuration, not a connectivity test. No additional polling command or configuration write is introduced.
 
+### Ethernet traffic counters (optional)
+
+Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
+
+The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. Their width is not confirmed yet (byte counts above 2^31 have been seen). If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
+
+The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
+
+The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab. Enable the desired Ethernet diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
+
 ### PIR slow-read diagnostics (optional)
 
 The **PIR Slow-Read** diagnostic sensor is disabled by default. Enable it under **Settings → Devices & services → SPC FlexC → Entities** to monitor slow PIR zone reads. It tracks the number of slow reads over a rolling one-hour window, the maximum observed read duration, and timestamped readings. The bundled SPC FlexC Card displays these diagnostics in a collapsible section of the **System** tab when available.
@@ -369,7 +385,7 @@ The card supports alarm control, areas, detectors, doors, Mapping Gates,
 X-BUS and system diagnostics. The bundled card preserves the physical detector
 icon and displays separate tamper/trouble labels and counts in detector groups
 and the general view. The **System** tab can show the recent FlexC event history
-when the optional **Last FlexC event ID** sensor is enabled. The collapsible event panel shows a localized count (for example, **11 événements**) without repeating the section heading. If the sensor is disabled or missing, the card displays a localized activation hint. Recent events include their reception timestamp and discovered area/zone names alongside numeric IDs. The card maintains its own English, French, Italian and Swedish JavaScript translations, separate from Home Assistant integration translations. These observations
+when the optional **Last FlexC event ID** sensor is enabled. The collapsible event panel shows a localized count (for example, **11 événements**) without repeating the section heading. If the sensor is disabled or missing, the card displays a localized activation hint. Recent events include their reception timestamp and discovered area/zone names alongside numeric IDs. The card maintains its own English, French, Italian, Swedish and German JavaScript translations, separate from Home Assistant integration translations. These observations
 are not persistent alarm states. Use the custom card type
 `custom:spc-flexc-card` in your dashboard.
 
@@ -571,7 +587,7 @@ X-BUS control is not exposed unless the corresponding write semantics have been 
 
 ## Panel logs
 
-The bundled SPC FlexC Card has an administrator-only **Logs** tab (English/French/Italian/Swedish). Select a log and, where required, an individual discovered zone, door, ATS or ATP, then read or refresh it explicitly. Zones are grouped by their discovered areas. ATP journals address the ATS-local sequence, using the explicit panel sequence when provided or the order of the complete ATS status reply, not the global ATP entity ID. Shortcuts on equipment views open the matching journal at the top, reveal the active Logs tab, and start a read. Opening the dashboard or tab, changing a selection and paginating never request a log. The card sends the selected configuration entry ID, keeps up to twelve results per panel in the current frontend page (up to eight panels, keyed by journal, equipment and requested limit), and displays 25 entries per page. Log content is not persisted in browser storage or Home Assistant entities. Cached results survive card recreation and tab changes in the same loaded page, and remain isolated by panel and administrator. They are cleared on user/permission changes or a full page reload. Completed reads show their duration (milliseconds for sub-second reads); known ATP communication successes and failures are colored by protocol message ID; unchanged journal DOM is kept connected during routine state updates. The backend still enforces administrator access and one simultaneous read per panel; regular polling can wait while a log is being transferred.
+The bundled SPC FlexC Card has an administrator-only **Logs** tab (English/French/Italian/Swedish/German). Select a log and, where required, an individual discovered zone, door, ATS or ATP, then read or refresh it explicitly. Zones are grouped by their discovered areas. ATP journals address the ATS-local sequence, using the explicit panel sequence when provided or the order of the complete ATS status reply, not the global ATP entity ID. Shortcuts on equipment views open the matching journal at the top, reveal the active Logs tab, and start a read. Opening the dashboard or tab, changing a selection and paginating never request a log. The card sends the selected configuration entry ID, keeps up to twelve results per panel in the current frontend page (up to eight panels, keyed by journal, equipment and requested limit), and displays 25 entries per page. Log content is not persisted in browser storage or Home Assistant entities. Cached results survive card recreation and tab changes in the same loaded page, and remain isolated by panel and administrator. They are cleared on user/permission changes or a full page reload. Completed reads show their duration (milliseconds for sub-second reads); known ATP communication successes and failures are colored by protocol message ID; unchanged journal DOM is kept connected during routine state updates. The backend still enforces administrator access and one simultaneous read per panel; regular polling can wait while a log is being transferred.
 
 Panel text is displayed as received, independently of the card language. The card formats timestamps in Home Assistant's configured time zone with seconds. For zone logs, the displayed resistance is an estimate based on raw value × 100 Ω (corroborated by the 4.7 kΩ / 4.7 kΩ termination and web diagnostics of an SPC4300 running 3.16.1); the raw value remains in the details. This scale has not been independently confirmed on other firmware or panel models. No resistance alarm thresholds are inferred.
 

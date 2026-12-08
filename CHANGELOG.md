@@ -6,6 +6,70 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Add provisional German translations for the integration and bundled card, including Ethernet diagnostics and localized packet/data-size formatting ([#43](https://github.com/minimicro34/ha-spc-flexc/pull/43)). German alarm terminology remains subject to native-speaker review.
+
+## [1.1.11-beta.10] - 2026-12-08
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.10`
+- SPC FlexC Card: `1.1.8`
+
+### Changed
+
+- Localize Ethernet packet counts with singular/plural labels and grouped integers in French, English, Italian and Swedish ([#50](https://github.com/minimicro34/ha-spc-flexc/pull/50)).
+- Automatically format data sizes with appropriate decimal (SI) or binary (IEC) units, respecting the unit already exposed by Home Assistant and avoiding double conversion.
+- Preserve zero, missing and unavailable states, panel scoping, underlying entity values, Recorder statistics and the existing polling behavior.
+
+### Validation
+
+- Maintainer confirmed the four Ethernet counter states and the missing/unavailable/available transitions on SPC4300 firmware 3.16.1 with the beta.9 card on iPhone.
+- Real-browser validation of the new localized formatter remains pending. Physical door and Nuki latency validation also remains pending.
+
+### Known limitations
+
+- Counter width remains unconfirmed; Ethernet error and drop counters are not reported by the panel through this command.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.9...v1.1.11-beta.10
+
+---
+
+## [1.1.11-beta.9] - 2026-12-08
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.9`
+- SPC FlexC Card: `1.1.7`
+
+### Added
+
+- Four optional Ethernet diagnostic sensors for packets and bytes sent and received (`GET_ETHERNET_STATUS`, [#45](https://github.com/minimicro34/ha-spc-flexc/pull/45)). No additional polling when all four are disabled; a shared read approximately every five minutes when enabled.
+- Add a collapsible Ethernet network section to the card's System tab, showing the four panel-scoped counter states and localized activation guidance in English, French, Italian and Swedish. Distinguish missing and unavailable entities; the card does not initiate panel reads.
+
+### Changed
+
+- Raise the supported Home Assistant minimum to `2026.11.0` and align HACS installation requirements. The fixed Minimum compatibility channel validates this version alongside Stable and Previous; older Home Assistant versions are outside the current support policy, not necessarily incompatible. See the [compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md).
+
+### Validation
+
+- Real-panel counter reads and reset on restart confirmed by ToFinToFun on SPC4300 firmware 3.14.1.
+- Maintainer validation on SPC4300 firmware 3.16.1 and browser rendering remains pending. Physical door and Nuki latency validation also remains pending.
+
+### Known limitations
+
+- Counter width is not yet confirmed. Home Assistant treats a rollover as a reset; increments between the last read and rollover may be omitted from long-term statistics.
+- The panel does not report Ethernet error or drop counters through this command.
+
+### Contributors
+
+- Special thanks to [@ToFinToFun](https://github.com/ToFinToFun) for implementing the Ethernet diagnostics, testing on real hardware, documenting counter behavior, and addressing all review feedback with additional regression tests ([#45](https://github.com/minimicro34/ha-spc-flexc/pull/45)).
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.8...v1.1.11-beta.9
+
+---
+
 ## [1.1.11-beta.8] - 2026-12-06
 
 ### Version

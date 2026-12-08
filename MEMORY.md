@@ -2,8 +2,6 @@
 
 This document records public implementation constraints, technical decisions and known limitations.
 
-Baseline: integration version 1.1.11-beta.6, reviewed on 2026-12-05.
-
 ## State management
 
 SPC is authoritative for alarm and equipment states. Home Assistant and the bundled card must reflect those states rather than assume that a requested action succeeded.
@@ -82,15 +80,13 @@ Review diagnostic exports, screenshots, logs and test fixtures before publicatio
 
 Private technical research and non-public source material must remain outside the public repository.
 
-## Validation
+## Ethernet traffic diagnostics
 
-`make check` includes Python validation and bundled card regression tests.
+Four optional, disabled-by-default diagnostic entities share a read-only Ethernet counter snapshot. Polling is tied to enabled entities and the existing coordinator operation lock, with a nominal five-minute interval. A transport failure before the read invalidates the snapshot; unsupported replies are scoped to the session that answered. Counter resets after panel restart were observed on SPC4300 firmware 3.14.1; rollover width remains unconfirmed and statistics may miss increments at rollover. The maintainer confirmed all four counter values and the missing/unavailable/available card states on SPC4300 firmware 3.16.1 using the beta.9 card on iPhone; the beta.10 formatter was subsequently confirmed in French on iPhone, with all four counters increasing between observations. Other languages and automatic unit transitions remain to be checked in a real browser. The card displays existing panel-scoped entity states only, using registry unique IDs rather than localized names. It does not activate entities or request extra panel reads. Format Ethernet counters only in the card: preserve exact packet integers, localize labels and numeric separators, use decimal byte multiples for B/SI states and retain the IEC family for explicitly binary states. Do not assume that Home Assistant always exposes raw bytes or change entity units and Recorder statistics.
 
-`make coverage` is separate and must also pass.
+## Validation knowledge
 
-The minimum coverage threshold is 80%.
-
-Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes.
+Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes. Follow the repository-specific validation commands and coverage gate in AGENTS.md and CONTRIBUTING.md.
 
 ## Documentation maintenance
 
@@ -102,20 +98,9 @@ The existing `docs/EVENT_TABLE.md` remains the reference for published event doc
 
 Additional protocol documentation requires explicit maintainer approval.
 
-## Release continuity
+## Home Assistant compatibility
 
-Preserve the existing signed release process and GPG signing.
+Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings from the HA HTTP server and backoff have been observed; consult current logs rather than assuming they persist.
+Automated compatibility tests validate the selected Home Assistant environments; the supported minimum is an explicit maintainer policy. These tests do not replace real-hardware validation or prove that untested older versions are incompatible.
 
-The integration and bundled card are released together.
-
-Wait for all applicable pull request checks before merging, including documentation-only changes.
-
-## Home Assistant compatibility baseline (2026-12-05)
-
-Official `pytest-homeassistant` replaces the former community test plugin.
-Python 3.14; HA 2026.11.3 and 2026.12.0: 558 tests passed on each.
-Normal CI coverage: 92%; minimum remains 80%.
-Next beta: NOT TESTED (no matching prerelease environment).
-Weekly matrix: Thursday 06:30 UTC, plus manual and applicable PR runs.
-Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings: HA HTTP server and backoff (5 on 2026.11.3, 11 on 2026.12.0).
-Automated compatibility does not replace hardware validation or establish a minimum supported HA version.
+For permanent validation, support and release rules, see AGENTS.md and CONTRIBUTING.md. Consult the generated [COMPATIBILITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for automated results rather than recording changing CI metrics here.
