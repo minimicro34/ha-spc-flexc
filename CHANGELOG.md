@@ -6,9 +6,31 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.10] - 2026-12-08
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.10`
+- SPC FlexC Card: `1.1.8`
+
 ### Changed
 
-- Card: localize Ethernet packet counts and format data sizes using appropriate decimal or binary units (FR, EN, IT and SV). Preserve the entity's actual unit family and underlying Home Assistant values.
+- Localize Ethernet packet counts with singular/plural labels and grouped integers in French, English, Italian and Swedish ([#50](https://github.com/minimicro34/ha-spc-flexc/pull/50)).
+- Automatically format data sizes with appropriate decimal (SI) or binary (IEC) units, respecting the unit already exposed by Home Assistant and avoiding double conversion.
+- Preserve zero, missing and unavailable states, panel scoping, underlying entity values, Recorder statistics and the existing polling behavior.
+
+### Validation
+
+- Maintainer confirmed the four Ethernet counter states and the missing/unavailable/available transitions on SPC4300 firmware 3.16.1 with the beta.9 card on iPhone.
+- Real-browser validation of the new localized formatter remains pending. Physical door and Nuki latency validation also remains pending.
+
+### Known limitations
+
+- Counter width remains unconfirmed; Ethernet error and drop counters are not reported by the panel through this command.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.9...v1.1.11-beta.10
+
+---
 
 ## [1.1.11-beta.9] - 2026-12-08
 
