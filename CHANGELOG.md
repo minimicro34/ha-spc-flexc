@@ -18,6 +18,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Four optional Ethernet diagnostic sensors for packets and bytes sent and received (`GET_ETHERNET_STATUS`, [#45](https://github.com/minimicro34/ha-spc-flexc/pull/45)). No additional polling when all four are disabled; a shared read approximately every five minutes when enabled.
 - Add a collapsible Ethernet network section to the card's System tab, showing the four panel-scoped counter states and localized activation guidance in English, French, Italian and Swedish. Distinguish missing and unavailable entities; the card does not initiate panel reads.
 
+### Changed
+
+- Raise the supported Home Assistant minimum to `2026.11.0` and align HACS installation requirements. The fixed Minimum compatibility channel validates this version alongside Stable and Previous; older Home Assistant versions are outside the current support policy, not necessarily incompatible. See the [compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md).
+
 ### Validation
 
 - Real-panel counter reads and reset on restart confirmed by ToFinToFun on SPC4300 firmware 3.14.1.

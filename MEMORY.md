@@ -116,7 +116,7 @@ Wait for all applicable pull request checks before merging, including documentat
 
 Use the official `pytest-homeassistant` plugin with Python 3.14.
 Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026.12 schema annotations without changing validation behavior. External warnings from HA HTTP server and backoff remain visible.
-Automated compatibility does not replace hardware validation or establish a minimum supported HA version.
+Automated compatibility tests validate the selected Home Assistant environments; the supported minimum is an explicit maintainer policy. These tests do not replace real-hardware validation or prove that untested older versions are incompatible.
 
 ## Automated compatibility reporting
 
