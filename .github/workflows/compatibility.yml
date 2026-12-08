@@ -6,8 +6,7 @@ on:
       - '.github/workflows/compatibility.yml'
   workflow_dispatch:
   schedule:
-    - cron: '30 6 * * 4'
-    - cron: '30 6 * * 0-3,5-6'
+    - cron: '30 6 * * *'
 
 permissions:
   contents: read
@@ -117,13 +116,12 @@ jobs:
     outputs:
       run_tests: ${{ steps.check.outputs.run_tests }}
     steps:
-      - name: Check whether stable version was already tested
+      - name: Check whether all available targets were already tested
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX: ${{ needs.discover.outputs.matrix }}
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           HEAD_SHA: ${{ github.sha }}
@@ -148,32 +146,36 @@ jobs:
                   return json.load(response)
 
           run = True
-          reason = "Weekly or manually requested full matrix"
-          if os.environ["EVENT"] == "schedule" and os.environ["SCHEDULE"] != "30 6 * * 4":
-              stable = next(row for row in json.loads(os.environ["MATRIX"])["include"]
-                            if row["channel"] == "stable")
-              if not stable["plugin"]:
-                  run = False
-                  reason = f"HA {stable['ha']}: NOT TESTED; matching plugin not available; retry tomorrow"
-              else:
-                  reason = f"HA {stable['ha']}: no successful stable test found for this commit"
-                  try:
+          reason = "Manually requested or pull request full matrix"
+          if os.environ["EVENT"] == "schedule":
+              rows = json.loads(os.environ["MATRIX"])["include"]
+              wanted = {f"HA {row['channel']} ({row['ha']})"
+                        for row in rows if row["plugin"]}
+              missing = set(wanted)
+              try:
+                  if missing:
                       runs = api("/actions/workflows/compatibility.yml/runs",
                                  branch=os.environ["BRANCH"], head_sha=os.environ["HEAD_SHA"],
                                  status="completed", per_page=100)["workflow_runs"]
                       for prior in runs:
                           jobs = api(f"/actions/runs/{prior['id']}/jobs", per_page=100)["jobs"]
-                          if any(job["name"] == f"HA stable ({stable['ha']})"
-                                 and job["conclusion"] == "success"
-                                 and any(step["name"] == "Run Python compatibility tests"
-                                         and step["conclusion"] == "success"
-                                         for step in job.get("steps", []))
-                                 for job in jobs):
-                              run = False
-                              reason = f"HA {stable['ha']}: stable tests already passed for this commit"
+                          for job in jobs:
+                              if (job["conclusion"] == "success"
+                                  and any(step["name"] == "Run Python compatibility tests"
+                                          and step["conclusion"] == "success"
+                                          for step in job.get("steps", []))):
+                                  missing.discard(job["name"])
+                          if not missing:
                               break
-                  except Exception as err:
-                      print(f"::warning::Cannot inspect previous runs; running tests: {err}")
+                  run = bool(missing)
+                  reason = ("Full matrix required; unvalidated targets: " + ", ".join(sorted(missing))
+                            if run else "SKIPPED: all available targets already passed for this commit")
+                  if not wanted:
+                      reason = "NOT TESTED: no matching test environment; retry tomorrow"
+              except Exception as err:
+                  run = True
+                  reason = "Cannot inspect previous runs; running full matrix"
+                  print(f"::warning::{reason}: {err}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"run_tests={str(run).lower()}\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
