@@ -201,15 +201,20 @@ jobs:
           if not comparison_url.startswith(("https://", "http://")):
               raise SystemExit(f"Invalid Full Changelog URL in {version} section")
           notes = "\n".join(line for line in notes.splitlines() if not line.startswith("**Full Changelog:** ")).strip()
-          manual_checks = []
-          for section in re.finditer(r"(?ms)^### Validation[ \t]*\n(.*?)(?=^### |^---[ \t]*$|\Z)", notes):
+          # Validation is reserved for generated automated results. Reject misplaced
+          # manual content instead of silently discarding or mixing it with metrics.
+          validation_pattern = r"(?ms)^### Validation[ \t]*\n(.*?)(?=^### |^---[ \t]*$|\Z)"
+          legacy_metric = re.compile(
+              r"(?i)^\s*-\s*(?:\*\*(?:Automated tests|Frontend tests|Quality checks|Integration validation):\*\*|(?:Python|JavaScript|Quality):|(?:CI,\s*)?(?:HACS and Hassfest|Hassfest and HACS|Ruff and Mypy) passed\b|\d+\s+(?:python|javascript|js)?\s*tests? passed\b|(?:\x60)?make check(?:\x60)? passed\b|coverage\s*:?\s*\d)"
+          )
+          for section in re.finditer(validation_pattern, notes):
               for line in section.group(1).splitlines():
-                  if not line.strip().startswith("- "):
-                      continue
-                  if re.search(r"(?i)(\b\d+\s+(?:python|javascript|js)?\s*tests? passed\b|\bcoverage\s*:?\s*\d|\bmake check\b|\b(?:automated tests|frontend tests|quality checks|integration validation)\b|^\s*-\s*(?:Python|JavaScript|Quality):|(?:HACS and Hassfest|Hassfest and HACS|Ruff and Mypy).*passed)", line):
-                      continue
-                  manual_checks.append(line)
-          notes = re.sub(r"(?ms)^### Validation[ \t]*\n.*?(?=^### |^---[ \t]*$|\Z)", "", notes).strip()
+                  if line.strip() and not legacy_metric.match(line):
+                      raise SystemExit(
+                          "Move non-automated Validation content to Tests, "
+                          "Real-world validation or Known limitations: " + line.strip()
+                      )
+          notes = re.sub(validation_pattern, "", notes).strip()
 
           log = Path("quality.log").read_text(encoding="utf-8")
           tests = re.findall(r"(?m)(\d+) passed\b", log)
@@ -227,19 +232,13 @@ jobs:
               f"- **Frontend tests:** {js_pass[-1]} JavaScript tests passed for the SPC FlexC Card.",
               "- **Quality checks:** `make check` passed.",
               "- **Integration validation:** HACS and Hassfest passed.",
-              *manual_checks,
           ]
-          # Insert Validation before Known limitations rather than appending it.
+          # Keep automated Validation last, immediately before contributor credits.
+          contributor_pattern = r"(?ms)^### (?:Contributors|Acknowledgements)[ \t]*\n.*?(?=^### |\Z)"
+          credits = [match.group(0).strip() for match in re.finditer(contributor_pattern, notes)]
+          notes = re.sub(contributor_pattern, "", notes).strip()
           validation_section = "### Validation\n\n" + "\n".join(validation)
-          if re.search(r"(?m)^### Known limitations\s*$", notes):
-              notes = re.sub(
-                  r"(?m)^### Known limitations\s*$",
-                  lambda _: validation_section + "\n\n### Known limitations",
-                  notes,
-                  count=1,
-              )
-          else:
-              notes += "\n\n" + validation_section
+          notes = "\n\n".join(part for part in [notes, validation_section, *credits] if part)
           # Restore native GitHub mentions for linked contributor profiles.
           notes = re.sub(
               r"\[@([A-Za-z0-9-]+)\]\(https://github\.com/\1/?\)",
