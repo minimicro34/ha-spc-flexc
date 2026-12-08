@@ -85,13 +85,7 @@ python -m pip install -r requirements_dev.txt
 For a specific Home Assistant version, install matching versions of both
 `homeassistant` and `pytest-homeassistant` alongside the development requirements.
 
-The independent **Home Assistant compatibility** workflow runs Python tests
-against the previous monthly stable release, current stable release and next
-beta when a matching test plugin is available. It runs on Thursdays at 06:30 UTC,
-can be started manually, and runs on applicable pull requests. It reports exact
-versions and warnings. **NOT TESTED** means no matching environment was available,
-not a successful compatibility test. This workflow does not replace normal CI,
-coverage checks (minimum 80%), HACS or Hassfest, and does not publish releases.
+The independent **Home Assistant compatibility** workflow runs daily at 06:30 UTC, manually and on applicable pull requests, testing Stable, Previous, Beta, fixed Minimum (Home Assistant 2026.11.0) and conditional Baseline when matching environments are available. Scheduled tests may be skipped if the same environment and commit have already passed. See the [generated compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for tested commits, exact versions, statuses, test counts and informative coverage. NOT TESTED and SKIPPED are not new successful validations. Normal CI, its 80% coverage gate, HACS and Hassfest remain authoritative. The compatibility workflow does not publish releases.
 
 ## Bundled SPC FlexC Card development
 
