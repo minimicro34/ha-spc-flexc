@@ -1741,6 +1741,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
       powerSection,
@@ -2167,6 +2168,42 @@ class SpcFlexCCard extends HTMLElement {
         ${this._escapeHtml(label)}
       </button>
     `).join("")}</div>`;
+  }
+
+  _renderEthernetCounters() {
+    const panelIds = this._panelEntityIds();
+    const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
+      panelIds.has(entityId) && entityId.startsWith("sensor.")
+    ) : [];
+    const keys = ["tx_packets", "tx_bytes", "rx_packets", "rx_bytes"];
+    let available = 0;
+    let missing = 0;
+    const rows = keys.map((key) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}`)
+      );
+      const value = this._valueWithUnit(match?.stateObj);
+      if (value !== null) available++;
+      if (!match) missing++;
+      const label = this._t(`network.${key}`);
+      return this._technicalLine(
+        label,
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+
+    return `<div class="technical-section" data-technical-section="ethernet-counters">
+      <div class="technical-section-title">${this._t("network.title")}</div>
+      <details class="system-detail-card" data-system-detail-key="ethernet-counters">
+        <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
+        <div class="system-detail-body">
+          ${rows}
+          ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
+          <div class="muted">${this._t("network.note")}</div>
+        </div>
+      </details>
+    </div>`;
   }
 
   _panelStatusSnapshot() {
