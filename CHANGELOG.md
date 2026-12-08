@@ -6,6 +6,37 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [1.1.11-beta.11] - 2026-12-08
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.11`
+- SPC FlexC Card: `1.1.9`
+
+### Added
+
+- Add German translations for the integration (93 strings) and bundled card (289 strings), bringing both to five languages: English, French, Italian, Swedish and German ([#43](https://github.com/minimicro34/ha-spc-flexc/pull/43)).
+- Support automatic German locale selection, including regional variants, with English fallback for unsupported card languages.
+- Include German Ethernet diagnostic labels, packet singular/plural forms and localized decimal/binary data-size formatting.
+
+### Changed
+
+- Incorporate the initial native-speaker terminology review for system faults, tamper, isolation, partial arming and configuration mode. Keep native integration and card terminology aligned where contexts match.
+- No changes to the FlexC protocol, backend behavior, polling, or panel-provided event texts.
+
+### Validation
+
+- Add regression checks for translation key and placeholder parity, German locale selection, terminology and localized Ethernet counter formatting.
+- Maintainer confirmed the beta.10 Ethernet counter formatter in French on iPhone with SPC4300 firmware 3.16.1. German real-browser validation and further terminology refinements remain pending; `state.not_isolated` and `panel_status.ethernet_link` deliberately retain their provisional German wording.
+
+### Contributors
+
+- Special thanks to [@Ruffy121](https://github.com/Ruffy121) for the native-speaker review, the 14 requested German terminology corrections and the willingness to continue refining the translations in real-world Home Assistant use ([#43](https://github.com/minimicro34/ha-spc-flexc/pull/43#issuecomment-7532386076)).
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.10...v1.1.11-beta.11
+
+---
+
 ## [1.1.11-beta.10] - 2026-12-08
 
 ### Version

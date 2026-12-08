@@ -1,0 +1,253 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SPC FlexC",
+        "description": "Lokalen FlexC-Empfänger konfigurieren.",
+        "data": {
+          "host": "SPC-Adresse",
+          "port": "FlexC-Port",
+          "encryption_key": "AES-256-Schlüssel",
+          "command_username": "Befehlsbenutzername",
+          "command_password": "Befehlspasswort"
+        }
+      },
+      "reconfigure": {
+        "title": "SPC FlexC neu konfigurieren",
+        "description": "Verbindung und Zugangsdaten für SPC FlexC aktualisieren.",
+        "data": {
+          "host": "SPC-Adresse",
+          "port": "FlexC-Port",
+          "encryption_key": "AES-256-Schlüssel",
+          "command_username": "Befehlsbenutzername",
+          "command_password": "Befehlspasswort"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xbus_tamper_fault": {
+        "name": "Sabotagestörung"
+      },
+      "xbus_tamper_isolated": {
+        "name": "Sabotage abgeschaltet"
+      },
+      "door_open": {
+        "name": "Tür"
+      },
+      "door_exit_button": {
+        "name": "Ausgangstaster",
+        "state": {
+          "off": "Normal",
+          "on": "Betätigt"
+        }
+      }
+    },
+    "sensor": {
+      "xbus_aux_voltage": {
+        "name": "AUX-Spannung"
+      },
+      "xbus_aux_current": {
+        "name": "AUX-Strom"
+      },
+      "xbus_diagnostics": {
+        "name": "X-BUS-Diagnose"
+      },
+      "xbus_device_id": {
+        "name": "X-BUS-Geräte-ID"
+      },
+      "xbus_device_type": {
+        "name": "Gerätetyp"
+      },
+      "xbus_hardware_id": {
+        "name": "Hardware-ID"
+      },
+      "xbus_input_count": {
+        "name": "Anzahl der Eingänge"
+      },
+      "xbus_output_count": {
+        "name": "Anzahl der Ausgänge"
+      },
+      "xbus_rf_type": {
+        "name": "Funktyp"
+      },
+      "xbus_rf_version": {
+        "name": "Funkversion"
+      },
+      "xbus_reader_type": {
+        "name": "Lesertyp"
+      },
+      "xbus_position_1": {
+        "name": "Position 1"
+      },
+      "xbus_position_2": {
+        "name": "Position 2"
+      },
+      "xbus_psu_type": {
+        "name": "Netzteiltyp"
+      },
+      "xbus_sia_address": {
+        "name": "SIA-Adresse"
+      },
+      "xbus_status_raw": {
+        "name": "Status (Rohwert)"
+      },
+      "xbus_input_raw": {
+        "name": "Eingang (Rohwert)"
+      },
+      "xbus_alert_raw": {
+        "name": "Alarm (Rohwert)"
+      },
+      "xbus_inhibit_raw": {
+        "name": "Sperrung (Rohwert)"
+      },
+      "xbus_isolate_raw": {
+        "name": "Abschaltung (Rohwert)"
+      },
+      "door_last_access": {
+        "name": "Letzter Zutritt",
+        "state": {
+          "entry_granted": "Zutritt gewährt",
+          "entry_denied": "Zutritt verweigert",
+          "exit_granted": "Austritt gewährt",
+          "exit_denied": "Austritt verweigert"
+        }
+      },
+      "ethernet_tx_packets": {
+        "name": "Gesendete Ethernet-Pakete"
+      },
+      "ethernet_tx_bytes": {
+        "name": "Gesendete Ethernet-Daten"
+      },
+      "ethernet_rx_packets": {
+        "name": "Empfangene Ethernet-Pakete"
+      },
+      "ethernet_rx_bytes": {
+        "name": "Empfangene Ethernet-Daten"
+      }
+    },
+    "button": {
+      "open_momentarily": {
+        "name": "Kurzzeitige Freigabe"
+      },
+      "open_permanently": {
+        "name": "Freigabemodus"
+      },
+      "set_normal": {
+        "name": "Normalmodus"
+      },
+      "lock": {
+        "name": "Zutritt gesperrt"
+      },
+      "restore": {
+        "name": "{zone_name} zurücksetzen"
+      }
+    },
+    "switch": {
+      "inhibition": {
+        "name": "Sperrung {zone_name}"
+      }
+    }
+  },
+  "exceptions": {
+    "no_loaded_entry": {
+      "message": "Keine geladene SPC FlexC-Integration gefunden."
+    },
+    "several_entries": {
+      "message": "Es gibt mehrere SPC FlexC-Zentralen; wählen Sie eine mit config_entry_id aus."
+    },
+    "log_needs_id": {
+      "message": "Für den Ereignisspeicher {log} ist eine ID erforderlich (Tür-, Meldergruppen- oder ATS-Nummer)."
+    },
+    "log_read_failed": {
+      "message": "Ereignisspeicher {log} konnte nicht gelesen werden: {error}"
+    },
+    "area_not_ready_engineer": {
+      "message": "{area} kann nicht scharf geschaltet werden: Konfigurationsmodus ist aktiv (SPC-Grund {reason})."
+    },
+    "area_not_ready_zone": {
+      "message": "{area} kann nicht scharf geschaltet werden: Meldergruppe {zone} (ID {zone_id}) ist nicht bereit (SPC-Grund {reason})."
+    },
+    "area_not_ready_faults": {
+      "message": "Der Modus von {area} kann nicht geändert werden: Bereich nicht bereit (SPC-Grund {reason}). Aktive Störungen: {faults}"
+    },
+    "area_not_ready": {
+      "message": "Der Modus von {area} kann nicht geändert werden: Bereich nicht bereit (SPC-Grund {reason})."
+    },
+    "partset_a_not_supported": {
+      "message": "{area} unterstützt Teilscharf A nicht."
+    },
+    "partset_b_not_supported": {
+      "message": "{area} unterstützt Teilscharf B nicht."
+    },
+    "global_arm_incomplete": {
+      "message": "Globale SPC-Scharfschaltung unvollständig. Bereits angesteuerte Bereiche: {areas}. Fehler: {error}"
+    },
+    "global_disarm_incomplete": {
+      "message": "Globale SPC-Unscharfschaltung unvollständig. Fehler: {errors}"
+    },
+    "log_read_busy": {
+      "message": "Ein anderer Ereignisspeicher dieser Zentrale wird gerade gelesen. Versuchen Sie es nach Abschluss erneut."
+    },
+    "log_not_permitted": {
+      "message": "Die Zentrale erlaubt das Lesen des Ereignisspeichers {log} nicht: CMD_{command} ist im Befehlsprofil des ATS nicht aktiviert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Benutzeranzeigenamen",
+        "description": "Eine Zeile pro USER_ID=Anzeigename (z. B. 9995=Home Assistant).",
+        "data": {
+          "user_aliases": "Benutzernamen überschreiben"
+        }
+      }
+    },
+    "error": {
+      "invalid_aliases": "Verwenden Sie pro Zeile eine numerische USER_ID=Anzeigename."
+    }
+  },
+  "selector": {
+    "log": {
+      "options": {
+        "access": "Zutrittsereignisse (Tür)",
+        "system": "Systemereignisse",
+        "zone": "Meldergruppenereignisse",
+        "ats": "FlexC ATS-Ereignisse",
+        "ats_network": "FlexC ATS-Netzwerkereignisse",
+        "atp": "FlexC ATP-Ereignisse",
+        "atp_network": "FlexC ATP-Netzwerkereignisse",
+        "wireless": "Funkereignisse"
+      }
+    }
+  },
+  "services": {
+    "get_log": {
+      "name": "Ereignisspeicher der Zentrale lesen",
+      "description": "Liest einen Ereignisspeicher der SPC-Zentrale und gibt die Einträge in absteigender zeitlicher Reihenfolge zurück. Nur für Administratoren. Kartendaten und nicht dekodierte Felder der Zentrale werden nicht zurückgegeben; die Texte der Zentrale bleiben unverändert. Die Zentrale sendet immer den vollständigen Ereignisspeicher; das Limit begrenzt nur die Anzahl der zurückgegebenen Einträge.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Zentrale",
+          "description": "SPC FlexC-Zentrale. Nur bei mehreren Zentralen erforderlich."
+        },
+        "log": {
+          "name": "Ereignisspeicher",
+          "description": "Zu lesender Ereignisspeicher."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Türnummer für Zutrittsereignisse, Meldergruppennummer für Meldergruppenereignisse, ATS-Nummer für ATS-Ereignisse."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximale Anzahl der zurückgegebenen Einträge."
+        },
+        "atp": {
+          "name": "ATP",
+          "description": "ATP-Nummer innerhalb des ATS für ATP-Ereignisspeicher (Standard 1)."
+        }
+      }
+    }
+  }
+}

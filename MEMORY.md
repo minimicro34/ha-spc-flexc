@@ -58,6 +58,12 @@ Avoid recreating stable DOM elements during routine Home Assistant state updates
 
 Responsive layouts must use the available card width.
 
+## Localization
+
+The integration and bundled card each maintain separate translation dictionaries for English (en), French (fr), Italian (it), Swedish (sv) and German (de). Keep translation keys and substitution placeholders synchronized across all supported languages within each dictionary. The card selects the Home Assistant locale, supports regional variants and falls back to English for unsupported languages.
+
+The initial German terminology review by [Ruffy121](https://github.com/minimicro34/ha-spc-flexc/pull/43#issuecomment-7532386076) distinguishes an isolated status (Abgeschaltet) from the action to isolate (Abschalten). Preserve the distinction between isolation and inhibition, and keep terminology consistent between the bundled card and native Home Assistant translations where contexts match. The existing German labels `state.not_isolated` (Nicht isoliert) and `panel_status.ethernet_link` (Ethernet-Verbindungsalarm) are provisional and intentionally retained pending contextual review in a live Home Assistant dashboard. German real-browser validation is still pending; automated translation parity and formatting checks do not replace native-speaker review. Native panel-provided event texts are not translated by these changes.
+
 ## Panel journals
 
 Panel journal access is administrator-only.
@@ -82,13 +88,15 @@ Private technical research and non-public source material must remain outside th
 
 ## Ethernet traffic diagnostics
 
-Four optional, disabled-by-default diagnostic entities share a read-only Ethernet counter snapshot. Polling is tied to enabled entities and the existing coordinator operation lock, with a nominal five-minute interval. A transport failure before the read invalidates the snapshot; unsupported replies are scoped to the session that answered. Counter resets after panel restart were observed on SPC4300 firmware 3.14.1; rollover width remains unconfirmed and statistics may miss increments at rollover. The maintainer confirmed all four counter values and the missing/unavailable/available card states on SPC4300 firmware 3.16.1 using the beta.9 card on iPhone; the new localized formatter still requires real-browser validation. The card displays existing panel-scoped entity states only, using registry unique IDs rather than localized names. It does not activate entities or request extra panel reads. Format Ethernet counters only in the card: preserve exact packet integers, localize labels and numeric separators, use decimal byte multiples for B/SI states and retain the IEC family for explicitly binary states. Do not assume that Home Assistant always exposes raw bytes or change entity units and Recorder statistics.
+Four optional, disabled-by-default diagnostic entities share a read-only Ethernet counter snapshot. Polling is tied to enabled entities and the existing coordinator operation lock, with a nominal five-minute interval. A transport failure before the read invalidates the snapshot; unsupported replies are scoped to the session that answered. Counter resets after panel restart were observed on SPC4300 firmware 3.14.1; rollover width remains unconfirmed and statistics may miss increments at rollover. The maintainer confirmed all four counter values and the missing/unavailable/available card states on SPC4300 firmware 3.16.1 using the beta.9 card on iPhone; the beta.10 formatter was subsequently confirmed in French on iPhone, with all four counters increasing between observations. Other languages and automatic unit transitions remain to be checked in a real browser. The card displays existing panel-scoped entity states only, using registry unique IDs rather than localized names. It does not activate entities or request extra panel reads. Format Ethernet counters only in the card: preserve exact packet integers, localize labels and numeric separators, use decimal byte multiples for B/SI states and retain the IEC family for explicitly binary states. Do not assume that Home Assistant always exposes raw bytes or change entity units and Recorder statistics.
 
 ## Validation knowledge
 
 Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes. Follow the repository-specific validation commands and coverage gate in AGENTS.md and CONTRIBUTING.md.
 
 ## Documentation maintenance
+
+Read the current integration version from `custom_components/spc_flexc/manifest.json` and the bundled card version from `frontend/package.json`; consult `CHANGELOG.md` and release tags for published version pairs. Do not duplicate changing current versions in this file. Historical versions may be recorded when they identify the conditions of verified technical observations.
 
 The README and CONTRIBUTING documentation currently describe command retry constraints differently.
 

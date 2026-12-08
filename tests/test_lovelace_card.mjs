@@ -647,14 +647,14 @@ test("ATP selection uses backend sequence even if an earlier path is not visible
   assert.doesNotMatch(card._renderLogs(), /Unknown sequence/);
 });
 
-test("card translations have identical keys and placeholders in all four languages", () => {
+test("card translations have identical keys and placeholders in all five languages", () => {
   const translations = read("../frontend/src/spc-flexc-i18n.js");
   const dictionary = runInNewContext(translations + "\nSPC_FLEXC_CARD_TRANSLATIONS;", {
     window: {}, navigator: { language: "en" },
   });
   const keys = Object.keys(dictionary.en).sort();
   const placeholders = (value) => [...value.matchAll(/\{[^}]+\}/g)].map((match) => match[0]).sort();
-  assert.deepEqual(Object.keys(dictionary).sort(), ["en", "fr", "it", "sv"]);
+  assert.deepEqual(Object.keys(dictionary).sort(), ["de", "en", "fr", "it", "sv"]);
   for (const language of Object.keys(dictionary)) {
     assert.deepEqual(Object.keys(dictionary[language]).sort(), keys, language);
     for (const key of keys) {
@@ -664,13 +664,15 @@ test("card translations have identical keys and placeholders in all four languag
   }
 });
 
-test("card selects Italian and Swedish locales, with English fallback", () => {
+test("card selects Italian, Swedish and German locales, with English fallback", () => {
   const card = new (cardClass())();
   for (const [language, tab, count, model] of [
     ["it-IT", "Storici", "1 voce su 1", "Tastiera SPC"],
     ["sv-SE", "Loggar", "1 av 1 post", "SPC-manöverpanel"],
     ["fr-FR", "Journaux", "1 entrée sur 1", "Clavier SPC"],
-    ["de-DE", "Logs", "1 of 1 entry", "SPC Keypad"],
+    ["de-DE", "Ereignisspeicher", "1 von 1 Eintrag", "SPC-Bedienteil"],
+    ["de-AT", "Ereignisspeicher", "1 von 1 Eintrag", "SPC-Bedienteil"],
+    ["pt-PT", "Logs", "1 of 1 entry", "SPC Keypad"],
   ]) {
     card._hass = { states: {}, locale: { language } };
     assert.equal(card._t("logs.tab"), tab);
@@ -719,13 +721,15 @@ test("Ethernet counters show activation guidance when absent, not when scope is 
 });
 
 
-test("Ethernet packet counts are localized exactly in the four card languages", () => {
+test("Ethernet packet counts are localized exactly in the five card languages", () => {
   const card = new (cardClass())();
   for (const [language, one, many] of [
     ["fr-FR", "paquet", "paquets"],
     ["en-US", "packet", "packets"],
     ["it-IT", "pacchetto", "pacchetti"],
     ["sv-SE", "paket", "paket"],
+    ["de-DE", "Paket", "Pakete"],
+    ["de-AT", "Paket", "Pakete"],
   ]) {
     card._hass = { locale: { language } };
     for (const count of ["0", "1", "85482561", "9007199254740993"]) {
@@ -755,12 +759,15 @@ test("Ethernet data sizes respect actual SI and IEC units without double convers
   assert.equal(format("1.5", "GiB"), "1,5 Gio");
   assert.equal(format("0.5", "KiB"), "512 o");
   assert.equal(format("0", "MiB"), "0 o");
-  for (const language of ["en-US", "it-IT", "sv-SE"]) {
+  for (const language of ["en-US", "it-IT", "sv-SE", "de-DE", "de-AT"]) {
     card._hass = { locale: { language } };
     const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(924.606397);
     assert.equal(format("924606397", "B"), number + " MB");
     assert.equal(format("1024", "MiB"), "1 GiB");
   }
+  card._hass = { locale: { language: "de-DE" } };
+  assert.equal(format("924606397", "B"), "924,61 MB");
+  assert.equal(format("1000000000", "B"), "1 GB");
   card._hass = { locale: { language: "pt-PT" } };
   assert.equal(format("1000000", "B"), "1 MB");
   card._hass = { locale: { language: "fr_FR" } };
