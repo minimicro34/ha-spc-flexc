@@ -70,12 +70,13 @@ Distinguish automated tests from real-panel validation. Never claim hardware val
 - Compatibility discovery runs daily at 06:30 UTC, with manual dispatch and pull requests that change the compatibility workflow. Manual and applicable PR runs execute the available matrix. Scheduled runs may skip tests when all available channel/HA targets have previously passed actual Python compatibility tests on the same commit. This does not verify the identity of every installed dependency.
 - Consult the generated report and corresponding Actions jobs before claiming compatibility; verify the tested commit, versions and actual test execution. Distinguish PASSED, FAILED, NOT TESTED and SKIPPED. A skipped run is not a new successful validation.
 - Matrix Python line coverage is informative, not a blocking threshold. Compare equivalent test suites and coverage scopes on the same commit; normal CI coverage gates remain authoritative.
+- Preserve meaningful tests and keep warnings visible. Known external dependency warnings do not by themselves invalidate passing tests; investigate new or materially worsening warnings. Do not weaken tests or suppress warnings merely to obtain a passing CI.
 - Automated compatibility, maintainer support policy and real-hardware validation are distinct. Never infer hardware validation from automated tests.
 
 ## GitHub and releases
 
 - Use dedicated branches and focused pull requests targeting `main`. Keep unrelated changes separate.
-- Obtain maintainer approval for changes and merges within the agreed scope. Verify the diff and exact latest PR head; wait for every applicable CI, Compatibility, Hassfest and HACS check to complete successfully, including documentation-only PRs. Do not treat unavailable matrix targets as tested.
+- Make changes and merge only within the explicitly approved scope; obtain maintainer approval before expanding it. Verify the diff and exact latest PR head; wait for every applicable CI, Compatibility, Hassfest and HACS check to complete successfully, including documentation-only PRs. Do not treat unavailable matrix targets as tested.
 - Use squash merges and preserve automatic branch deletion. Verify the resulting default-branch CI and branch deletion after merging.
 - Preserve the existing Signed release workflow, GPG signing, permitted release branches, version/tag formats and release-note conventions. Follow the repository-specific release procedure; verify manifest, tag, changelog and validation requirements.
 - A dry-run is mandatory when changing the signing or publication process. It is not mandatory for each release when the signed workflow is unchanged and already performs all necessary validation.
@@ -84,9 +85,9 @@ Distinguish automated tests from real-panel validation. Never claim hardware val
 ## Knowledge maintenance
 
 - `AGENTS.md`: persistent agent instructions and project rules.
-- `MEMORY.md`: manually maintained technical decisions, verified observations, constraints and open investigations. Record evidence and uncertainty; preserve project-specific knowledge and avoid duplicating procedures.
+- `MEMORY.md`: manually maintained technical decisions, verified observations, constraints and open investigations. Update it when significant publishable technical knowledge changes; record evidence and uncertainty. Preserve project-specific knowledge without duplicating the README, changelog, source code or contribution procedures.
 - `CONTRIBUTING.md`: operational development, validation and release procedures.
-- [`COMPATIBILITY.md`](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md): automatically generated compatibility history on the dedicated `compatibility-report` branch.
+- [`COMPATIBILITY.md`](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md): automatically generated compatibility history on the dedicated `compatibility-report` branch, including tested commits, environment versions, statuses, available JUnit counts and measured coverage.
 
 Do not copy changing CI results, test counts or measured coverage into AGENTS.md or MEMORY.md. Preserve historical technical evidence and required thresholds. Do not manually edit the generated compatibility report. Monitoring remains read-only.
 
