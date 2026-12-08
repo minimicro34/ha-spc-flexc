@@ -2,8 +2,6 @@
 
 This document records public implementation constraints, technical decisions and known limitations.
 
-Baseline: integration version 1.1.11-beta.6, reviewed on 2026-12-05.
-
 ## State management
 
 SPC is authoritative for alarm and equipment states. Home Assistant and the bundled card must reflect those states rather than assume that a requested action succeeded.
