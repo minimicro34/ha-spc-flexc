@@ -39,7 +39,13 @@ from .flexml import (
     parse_zone_status,
 )
 from .logs import LOG_KINDS
-from .panel_status import PanelStatus, build_status_panel_command, parse_status_panel
+from .panel_status import (
+    PanelStatus,
+    build_ethernet_status_command,
+    build_status_panel_command,
+    parse_ethernet_counters,
+    parse_status_panel,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1425,6 +1431,15 @@ class FlexCClient:
         )
         response = await self.async_send_flexml(command)
         return parse_status_panel(response)
+
+    async def async_get_ethernet_counters(self) -> dict[str, int]:
+        """Read the traffic counters of GET_ETHERNET_STATUS (read-only)."""
+        command = build_ethernet_status_command(
+            self.command_username,
+            self.command_password,
+        )
+        response = await self.async_send_flexml(command)
+        return parse_ethernet_counters(response)
 
     async def async_get_area_status(
         self,

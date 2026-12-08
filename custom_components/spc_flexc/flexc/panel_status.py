@@ -148,3 +148,33 @@ def parse_status_panel(response: str) -> PanelStatus:
     if ethernet is not None:
         status.ethernet = dict(ethernet.attrib)
     return status
+
+
+# Traffic counters in GET_ETHERNET_STATUS. The reply has no error or drop
+# counters. The counters start again from 0 when the panel restarts; byte
+# counts above 2**31 have been seen, so they are probably unsigned 32-bit
+# and wrap at 2**32 (not yet seen).
+ETHERNET_COUNTERS = ("TX_PACKETS", "TX_BYTES", "RX_PACKETS", "RX_BYTES")
+
+
+def build_ethernet_status_command(username: str, password: str) -> str:
+    """Build CMD_GET_ETHERNET_STATUS."""
+    return _build_command_envelope("<CMD_GET_ETHERNET_STATUS />", username, password)
+
+
+def parse_ethernet_counters(response: str) -> dict[str, int]:
+    """Return the valid traffic counters of REPLY_GET_ETHERNET_STATUS."""
+    root = _parse_reply_root(response)
+    reply = root.find("REPLY_GET_ETHERNET_STATUS")
+    if reply is None:
+        raise FlexMLError("REPLY_GET_ETHERNET_STATUS not found")
+    _validate_reply(reply, "REPLY_GET_ETHERNET_STATUS")
+    status = reply.find("ETHERNET_STATUS")
+    if status is None:
+        return {}
+    counters: dict[str, int] = {}
+    for name in ETHERNET_COUNTERS:
+        value = status.get(name)
+        if value is not None and value.isdigit():
+            counters[name] = int(value)
+    return counters

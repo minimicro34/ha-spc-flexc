@@ -359,6 +359,9 @@ class SpcState:
     system_alerts: dict[str, dict[str, bool | None]] = field(default_factory=dict)
     panel_ethernet: dict[str, str] = field(default_factory=dict)
     panel_status_at: datetime | None = None
+    # GET_ETHERNET_STATUS traffic counters; read only while a counter sensor
+    # is enabled.
+    ethernet_counters: dict[str, int] = field(default_factory=dict)
     faults: FaultState = field(default_factory=FaultState)
     areas: dict[int, AreaState] = field(default_factory=dict)
     zones: dict[int, ZoneState] = field(default_factory=dict)

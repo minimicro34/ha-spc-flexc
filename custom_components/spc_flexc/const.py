@@ -39,6 +39,11 @@ MG_POLL_PHASE = 2.0 / 3.0
 XBUS_POLL_INTERVAL = 30.0
 XBUS_POLL_PHASE = 5.0
 
+# The Ethernet traffic counters are read with the panel update, at most this
+# often and only while one of their sensors is enabled. The check allows 5 s,
+# so that a panel update a moment early does not push the read a minute later.
+ETHERNET_COUNTER_INTERVAL = 300.0
+
 # Validated on a real X-BUS keypad with an active tamper fault.
 # Bit 0x0002 identifies the physical tamper input and its inhibit/isolate state.
 XBUS_TAMPER_INPUT_MASK = 0x0002

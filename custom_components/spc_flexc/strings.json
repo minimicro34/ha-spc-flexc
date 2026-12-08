@@ -51,7 +51,11 @@
       "xbus_diagnostics": {"name": "X-BUS diagnostics"},
       "xbus_device_id": {"name": "X-BUS device ID"},
       "xbus_input_count": {"name": "Input count"},
-      "xbus_output_count": {"name": "Output count"}
+      "xbus_output_count": {"name": "Output count"},
+      "ethernet_tx_packets": {"name": "Ethernet packets sent"},
+      "ethernet_tx_bytes": {"name": "Ethernet data sent"},
+      "ethernet_rx_packets": {"name": "Ethernet packets received"},
+      "ethernet_rx_bytes": {"name": "Ethernet data received"}
     },
     "button": {
       "open_momentarily": {"name": "Momentary free mode"},
