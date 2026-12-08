@@ -698,8 +698,8 @@ test("Ethernet counters use panel-scoped registry IDs, preserve zero and disting
   const html = card._renderEthernetCounters();
   assert.match(html, /data-system-detail-key="ethernet-counters"/);
   assert.match(html, /network.available_count:2/);
-  assert.match(html, /0 packets/);
-  assert.match(html, /12.5 MB/);
+  assert.match(html, /0 network\.unit\.packet\.other/);
+  assert.match(html, /12\.5 network\.unit\.MB/);
   assert.match(html, /system.state_unknown/);
   assert.match(html, /system.entity_missing/);
   assert.match(html, /network.enable_hint/);
@@ -716,4 +716,71 @@ test("Ethernet counters show activation guidance when absent, not when scope is 
   card._panelEntityIds = () => null;
   assert.match(card._renderEthernetCounters(), /system.state_unknown/);
   assert.doesNotMatch(card._renderEthernetCounters(), /network.enable_hint/);
+});
+
+
+test("Ethernet packet counts are localized exactly in the four card languages", () => {
+  const card = new (cardClass())();
+  for (const [language, one, many] of [
+    ["fr-FR", "paquet", "paquets"],
+    ["en-US", "packet", "packets"],
+    ["it-IT", "pacchetto", "pacchetti"],
+    ["sv-SE", "paket", "paket"],
+  ]) {
+    card._hass = { locale: { language } };
+    for (const count of ["0", "1", "85482561", "9007199254740993"]) {
+      const expected = new Intl.NumberFormat(language).format(BigInt(count));
+      assert.equal(card._formatEthernetCounter("tx_packets", {
+        state: count, attributes: { unit_of_measurement: "packets" },
+      }), expected + " " + (count === "1" ? one : many));
+    }
+  }
+});
+
+test("Ethernet data sizes respect actual SI and IEC units without double conversion", () => {
+  const card = new (cardClass())();
+  const format = (state, unit) => card._formatEthernetCounter("rx_bytes", {
+    state, attributes: { unit_of_measurement: unit },
+  });
+  card._hass = { locale: { language: "fr-FR" } };
+  assert.equal(format("924606397", "B"), "924,61 Mo");
+  assert.equal(format("385624543", "B"), "385,62 Mo");
+  assert.equal(format("1000000000", "B"), "1 Go");
+  assert.equal(format("999", "B"), "999 o");
+  assert.equal(format("1000", "B"), "1 ko");
+  assert.equal(format("999999", "B"), "1 Mo");
+  assert.equal(format("12.5", "MB"), "12,5 Mo");
+  assert.equal(format("0.5", "GB"), "500 Mo");
+  assert.equal(format("1024", "MiB"), "1 Gio");
+  assert.equal(format("1.5", "GiB"), "1,5 Gio");
+  assert.equal(format("0.5", "KiB"), "512 o");
+  assert.equal(format("0", "MiB"), "0 o");
+  for (const language of ["en-US", "it-IT", "sv-SE"]) {
+    card._hass = { locale: { language } };
+    const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(924.606397);
+    assert.equal(format("924606397", "B"), number + " MB");
+    assert.equal(format("1024", "MiB"), "1 GiB");
+  }
+  card._hass = { locale: { language: "pt-PT" } };
+  assert.equal(format("1000000", "B"), "1 MB");
+  card._hass = { locale: { language: "fr_FR" } };
+  assert.equal(format("1500000", "B"), "1,5 Mo");
+  card._hass = { locale: { language: "fr-!" } };
+  assert.equal(format("1500000", "B"), "1,5 Mo");
+});
+
+test("Ethernet formatting preserves unknown units and rejects invalid numeric states", () => {
+  const card = new (cardClass())();
+  card._hass = { locale: { language: "en" } };
+  const format = (key, state, unit) => card._formatEthernetCounter(key, {
+    state, attributes: { unit_of_measurement: unit },
+  });
+  assert.equal(card._formatEthernetCounter("rx_bytes", undefined), null);
+  for (const state of ["", "unknown", "unavailable", "NaN", "Infinity", "-1", "0x10", "1e999"]) {
+    assert.equal(format("rx_bytes", state, "B"), null);
+  }
+  assert.equal(format("rx_packets", "1.5", "packets"), null);
+  assert.equal(format("rx_bytes", "12", "custom"), "12 custom");
+  assert.equal(format("rx_bytes", "12", ""), "12");
+  assert.equal(format("rx_packets", "12", "custom"), "12 custom");
 });
