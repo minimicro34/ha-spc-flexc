@@ -6,7 +6,7 @@ on:
       - '.github/workflows/compatibility.yml'
   workflow_dispatch:
   schedule:
-    - cron: '30 6 * * *'
+    - cron: '34 6 * * *'
 
 permissions:
   contents: read
