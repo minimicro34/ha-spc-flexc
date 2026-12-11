@@ -29,7 +29,9 @@ Treat the current implementation and tests as the source of truth for implemente
 
 ## Confidentiality
 
-- Do not publish proprietary source material, non-public technical research or reverse-engineering artifacts.
+- Respect third-party intellectual property rights and applicable legal and licensing requirements.
+- Do not publish proprietary source material, confidential technical information or unauthorized third-party materials.
+- Limit technical investigations to legitimate interoperability and compatibility purposes.
 - Do not copy private research notes into public documentation, tests, commits, issues or pull requests.
 - Use synthetic or appropriately sanitized test data.
 - Never expose credentials, encryption keys, PINs, personal information or private installation details.
