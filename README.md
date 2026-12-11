@@ -1,6 +1,6 @@
 # SPC FlexC
 
-> Native Siemens / Vanderbilt / Comelit SPC alarm integration for Home Assistant using the FlexC protocol.
+> Native SPC alarm integration for Home Assistant using the FlexC protocol.
 
 <p align="center">
 
@@ -21,7 +21,7 @@
 
 ---
 
-SPC FlexC is a custom Home Assistant integration for compatible **Siemens / Vanderbilt / Comelit SPC alarm panels**.
+SPC FlexC is a custom Home Assistant integration for compatible **SPC alarm panels**.
 
 It implements a native FlexC receiver directly inside Home Assistant. The SPC panel connects directly to Home Assistant through its FlexC communication path, allowing Home Assistant to retrieve panel information, monitor areas and zones, discover X-BUS hardware, receive events and control supported alarm and output functions without an additional SPC gateway.
 
@@ -138,7 +138,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 
 ## Supported systems
 
-SPC FlexC is designed for SPC intrusion panels providing the FlexC protocol, including systems sold under the Siemens SPC, Vanderbilt SPC and Comelit SPC product families.
+SPC FlexC is designed for SPC intrusion panels supporting the FlexC protocol.
 
 Actual feature availability depends on the panel model, firmware, installed modules, Command Profile permissions and SPC configuration.
 
@@ -792,7 +792,7 @@ For protocol semantics, prefer real-panel evidence or reliable documentation. Do
 
 ## Disclaimer
 
-SPC FlexC is an independent open-source project. It is not affiliated with, endorsed by, or supported by Siemens, Vanderbilt, Comelit or Home Assistant.
+SPC FlexC is an independent open-source project. It is not affiliated with, endorsed by, or supported by any alarm system manufacturer, trademark owner or the Home Assistant project.
 
 Alarm systems are security equipment. Always validate the behaviour of your specific panel and installation before relying on remote alarm control.
 
