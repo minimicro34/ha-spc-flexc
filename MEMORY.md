@@ -96,6 +96,28 @@ Four optional, disabled-by-default diagnostic entities share a read-only Etherne
 
 Real-panel validation remains necessary for hardware-dependent behavior and security-sensitive changes. Follow the repository-specific validation commands and coverage gate in AGENTS.md and CONTRIBUTING.md.
 
+## Access control validation
+
+Before the planned v1.2.0 stable release, obtain real-panel validation of the new door position, exit button and last-access entities, including state consistency after FlexC reconnection. Verify granted and denied access events where supported. Automated regression tests do not establish physical hardware behavior. The two provisional German labels and the separate event-localization project are not release blockers.
+
+## Dedicated hardware test environment
+
+A dedicated SPC hardware test environment is planned, separate from the maintainer's production security installation. Configuration-write experiments, failure recovery scenarios and hardware-dependent regression testing should be performed on this dedicated environment. Its availability and supported hardware must be verified before claiming any test results.
+
+## Future development roadmap
+
+The agreed development sequence is recorded in [Discussion #41](https://github.com/minimicro34/ha-spc-flexc/discussions/41):
+
+1. Stabilize the planned v1.2.0 release.
+2. Target v1.3.0 for read-only discovery of users, profiles and calendars, including native Home Assistant calendar entities. Compare record compatibility across firmware versions and exclude sensitive personal information from logs, diagnostics and unnecessary Recorder history.
+3. Build a shared configuration-write path with explicit opt-in, administrator-only authorization, exclusive operation locking, full read-modify-write, immediate persistence and read-back verification. Never blindly repeat an ambiguous edit. Design and test save failures and recovery on dedicated test hardware before production use.
+4. Introduce PIN management in a separate pull request, followed by other user, profile and calendar edits. Treat all authentication material as sensitive.
+5. Keep zone configuration and engineer-mode operations in a separate development phase.
+
+These are planned milestones, not implemented capabilities or guaranteed release dates. ToFinToFun has offered to open the read-only discovery issue after v1.2.0. Clock synchronization is tracked separately in [issue #52](https://github.com/minimicro34/ha-spc-flexc/issues/52).
+
+[Discussion #44](https://github.com/minimicro34/ha-spc-flexc/discussions/44) tracks a separate future localization project for the 608 FlexC event descriptions. English and French reference catalogues were obtained from SPC4300 firmware 3.16.1 and Swedish from SPC4300 firmware 3.14.1; German and Italian catalogues were requested. Preserve validated descriptions, event IDs and protocol metadata, retain native panel messages where appropriate, and use English as a fallback. This work is independent of integration/card localization and is not required for v1.2.0.
+
 ## Documentation maintenance
 
 Read the current integration version from `custom_components/spc_flexc/manifest.json` and the bundled card version from `frontend/package.json`; consult `CHANGELOG.md` and release tags for published version pairs. Do not duplicate changing current versions in this file. Historical versions may be recorded when they identify the conditions of verified technical observations.
