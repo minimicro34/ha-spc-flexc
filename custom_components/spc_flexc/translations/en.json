@@ -125,6 +125,9 @@
       },
       "ethernet_rx_bytes": {
         "name": "Ethernet data received"
+      },
+      "clock_offset": {
+        "name": "Clock offset"
       }
     },
     "button": {
@@ -192,15 +195,28 @@
     },
     "log_not_permitted": {
       "message": "The panel does not allow reading the {log} log: CMD_{command} is not ticked in the ATS's Command Profile."
+    },
+    "set_clock_failed": {
+      "message": "Could not set the panel clock: {error}"
+    },
+    "set_clock_not_permitted": {
+      "message": "The panel does not allow setting the clock: CMD_SET_CLOCK is not ticked in the ATS's Command Profile."
+    },
+    "set_clock_not_confirmed": {
+      "message": "The panel did not confirm the clock change. The command was not repeated; the clock offset read afterwards is {offset} s."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "User display names",
+        "title": "Options",
         "description": "One USER_ID=Display name per line (for example 9995=Home Assistant).",
         "data": {
-          "user_aliases": "User name overrides"
+          "user_aliases": "User name overrides",
+          "keep_clock_in_sync": "Keep the panel clock in sync with Home Assistant"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "When the panel clock is more than 3 seconds off, set it to Home Assistant's time, at most once an hour. The Command Profile of the FlexC ATS must allow setting the clock."
         }
       }
     },
@@ -246,6 +262,16 @@
         "atp": {
           "name": "ATP",
           "description": "ATP number within the ATS, for the ATP logs (default 1)."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Set panel clock",
+      "description": "Sets the SPC panel clock to Home Assistant's local time, then reads the panel clock back and returns the remaining offset in seconds. The command is sent once and never repeated. Administrators only.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panel",
+          "description": "SPC FlexC panel. Needed only when there are several."
         }
       }
     }

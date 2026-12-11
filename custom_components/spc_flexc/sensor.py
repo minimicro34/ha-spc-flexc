@@ -16,6 +16,7 @@ from homeassistant.const import (
     UnitOfElectricPotential,
     UnitOfFrequency,
     UnitOfInformation,
+    UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -60,6 +61,13 @@ DESCRIPTIONS = (
         key="ac_frequency",
         name="AC frequency",
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
+    ),
+    # SPC_TIME minus Home Assistant's local time; spc_flexc.set_clock sets it.
+    SensorEntityDescription(
+        key="clock_offset",
+        translation_key="clock_offset",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
     ),
 )
 

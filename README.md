@@ -51,6 +51,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Mapping Gates / outputs](#mapping-gates--outputs)
 - [X-BUS](#x-bus)
 - [Panel logs](#panel-logs)
+- [Panel clock](#panel-clock)
 - [Diagnostics](#diagnostics)
 - [Security recommendations](#security-recommendations)
 - [Known limitations](#known-limitations)
@@ -624,6 +625,20 @@ data:
   limit: 20
 response_variable: access_log
 ```
+
+---
+
+## Panel clock
+
+SPC panels have no NTP client, and their clock drifts. The **Clock offset** diagnostic sensor shows the panel clock (`SPC_TIME` from the panel summary, read with every panel update) minus Home Assistant's local time, in seconds; negative means the panel is behind. Both are compared as local wall-clock times, so the repeated hour of a daylight saving change does not show as a one-hour offset. The offset has about ±2 s of noise: the panel reports whole seconds, and the reply takes time to arrive.
+
+The `spc_flexc.set_clock` action sets the panel clock to Home Assistant's local time with `CMD_SET_CLOCK`. Only Home Assistant administrators can use it. The command is sent once and never repeated; afterwards the panel summary is read again and the action returns the new offset (`clock_offset`). If the panel does not answer the command, the action fails and gives the offset read afterwards, so you can see whether the clock was set. The panel logs event 7002 (*date and time changed*). The Command Profile must allow `SET_CLOCK`; if it does not, the panel answers `65` and the action says so.
+
+**Keep the panel clock in sync with Home Assistant** (integration options, on by default): when the offset is more than 3 seconds, the integration sets the panel clock to Home Assistant's time, at most once an hour. The command is never repeated within the hour, also when it failed. If the panel answers `65` (not allowed in the Command Profile), it is not asked again until the integration is reloaded, and a warning is logged once. Turn the option off to leave the panel clock alone; the sensor and the action still work.
+
+The limit, the interval and the default are `CLOCK_SYNC_LIMIT`, `CLOCK_SYNC_INTERVAL` and `DEFAULT_CLOCK_SYNC` in `const.py`. A limit below about 3 seconds mostly corrects noise. On an SPC4300 with firmware 3.14.1 the real drift was about a second a day or less over ten days, and the clock came back 15–30 seconds off after each panel restart.
+
+The panel keeps local time without a time zone, so Home Assistant's local time is sent. Whether the panel itself also changes the clock for daylight saving time has not been checked. If it does not, the offset becomes about one hour after a change, and the option corrects it at the next check.
 
 ---
 

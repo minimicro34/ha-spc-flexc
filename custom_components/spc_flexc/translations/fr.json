@@ -86,6 +86,9 @@
       },
       "ethernet_rx_bytes": {
         "name": "Données Ethernet reçues"
+      },
+      "clock_offset": {
+        "name": "Décalage de l'horloge"
       }
     },
     "button": {
@@ -156,15 +159,28 @@
     },
     "log_not_permitted": {
       "message": "La centrale n'autorise pas la lecture du journal {log} : CMD_{command} n'est pas coché dans le profil de commandes de l'ATS."
+    },
+    "set_clock_failed": {
+      "message": "Impossible de régler l'horloge de la centrale : {error}"
+    },
+    "set_clock_not_permitted": {
+      "message": "La centrale n'autorise pas le réglage de l'horloge : CMD_SET_CLOCK n'est pas coché dans le profil de commandes de l'ATS."
+    },
+    "set_clock_not_confirmed": {
+      "message": "La centrale n'a pas confirmé le changement d'heure. La commande n'a pas été répétée ; le décalage relu ensuite est de {offset} s."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Noms d’affichage des utilisateurs",
+        "title": "Options",
         "description": "Une ligne par utilisateur au format ID=Nom (exemple : 9995=Home Assistant).",
         "data": {
-          "user_aliases": "Alias des utilisateurs"
+          "user_aliases": "Alias des utilisateurs",
+          "keep_clock_in_sync": "Garder l’horloge de la centrale synchronisée avec Home Assistant"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "Quand l’horloge de la centrale a plus de 3 secondes d’écart, la régler sur l’heure de Home Assistant, au plus une fois par heure. Le profil de commandes de l’ATS FlexC doit autoriser le réglage de l’horloge."
         }
       }
     },
@@ -210,6 +226,16 @@
         "atp": {
           "name": "ATP",
           "description": "Numéro d'ATP dans l'ATS, pour les journaux ATP (1 par défaut)."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Régler l'horloge de la centrale",
+      "description": "Règle l'horloge de la centrale SPC sur l'heure locale de Home Assistant, puis relit l'horloge de la centrale et renvoie le décalage restant en secondes. La commande est envoyée une seule fois et n'est jamais répétée. Administrateurs uniquement.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Centrale",
+          "description": "Centrale SPC FlexC. Nécessaire seulement s'il y en a plusieurs."
         }
       }
     }

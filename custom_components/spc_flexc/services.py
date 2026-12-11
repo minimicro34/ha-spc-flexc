@@ -17,6 +17,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
+from .coordinator import ClockNotConfirmed
 from .flexc.connection import FlexCError
 from .flexc.flexml import FlexMLError, FlexMLReplyError
 from .flexc.logs import LOG_KINDS, LogReadBusy
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from .coordinator import SpcFlexCCoordinator
 
 SERVICE_GET_LOG = "get_log"
+SERVICE_SET_CLOCK = "set_clock"
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_LOG = "log"
@@ -34,6 +36,8 @@ ATTR_ATP = "atp"
 DEFAULT_LIMIT = 100
 # FlexML RESULT: the command is not ticked in the ATS's Command Profile.
 RESULT_NOT_PERMITTED = "65"
+
+SET_CLOCK_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
 
 GET_LOG_SCHEMA = vol.Schema(
     {
@@ -121,11 +125,41 @@ async def _async_get_log(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
     }
 
 
+async def _async_set_clock(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    coordinator = _coordinator(hass, call)
+    try:
+        offset = await coordinator.async_set_panel_clock()
+    except ClockNotConfirmed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="set_clock_not_confirmed",
+            translation_placeholders={"offset": str(err.offset)},
+        ) from err
+    except FlexMLReplyError as err:
+        if err.code == RESULT_NOT_PERMITTED:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="set_clock_not_permitted"
+            ) from err
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="set_clock_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    except (FlexCError, FlexMLError) as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="set_clock_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    return {"clock_offset": offset}
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's services (once).
 
     The panel logs hold who came and went and when, so reading them is limited
-    to Home Assistant administrators.
+    to Home Assistant administrators. Setting the panel clock changes the
+    panel, so it is limited to administrators too.
     """
     if hass.services.has_service(DOMAIN, SERVICE_GET_LOG):
         return
@@ -140,4 +174,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
         get_log,
         schema=GET_LOG_SCHEMA,  # type: ignore[arg-type]
         supports_response=SupportsResponse.ONLY,
+    )
+
+    async def set_clock(call: ServiceCall) -> ServiceResponse:
+        return await _async_set_clock(hass, call)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_CLOCK,
+        set_clock,
+        schema=SET_CLOCK_SCHEMA,  # type: ignore[arg-type]
+        supports_response=SupportsResponse.OPTIONAL,
     )

@@ -23,6 +23,17 @@ CONF_COMMAND_USERNAME = "command_username"
 CONF_COMMAND_PASSWORD = "command_password"
 CONF_USER_ALIASES = "user_aliases"
 
+# Panel clock. The panel update reads the clock offset; when it is more than
+# CLOCK_SYNC_LIMIT seconds, CMD_SET_CLOCK sets the panel to Home Assistant's
+# local time, at most once per CLOCK_SYNC_INTERVAL seconds. The option is on
+# unless DEFAULT_CLOCK_SYNC is False; installs that never saved the option
+# follow this default. Reading the clock has about +-2 s of noise, so a limit
+# much below 3 s would set the clock on noise alone.
+CONF_CLOCK_SYNC = "keep_clock_in_sync"
+DEFAULT_CLOCK_SYNC = True
+CLOCK_SYNC_LIMIT = 3
+CLOCK_SYNC_INTERVAL = 3600.0
+
 # Live polling
 ZONE_POLL_INTERVAL = 1.0
 ZONE_POLL_PHASE = 0.0

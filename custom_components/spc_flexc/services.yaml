@@ -43,3 +43,10 @@ get_log:
           min: 1
           max: 2000
           mode: box
+set_clock:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: spc_flexc

@@ -19,7 +19,11 @@ from homeassistant.util import dt as dt_util
 from .const import (
     AREA_DISCOVERY_MAX_ID,
     ATS_IDS,
+    CLOCK_SYNC_INTERVAL,
+    CLOCK_SYNC_LIMIT,
+    CONF_CLOCK_SYNC,
     CONF_USER_ALIASES,
+    DEFAULT_CLOCK_SYNC,
     DEFAULT_PANEL_INTERVAL,
     DOMAIN,
     DOOR_DISCOVERY_MAX_ID,
@@ -35,7 +39,7 @@ from .const import (
     ZONE_POLL_INTERVAL,
     ZONE_POLL_PHASE,
 )
-from .flexc.connection import FlexCClient, FlexCError
+from .flexc.connection import FlexCClient, FlexCCommandTimeout, FlexCError
 from .flexc.discovery import (
     async_discover_areas,
     async_discover_doors,
@@ -50,7 +54,13 @@ from .flexc.events import (
     apply_xbus_event,
     apply_zone_event,
 )
-from .flexc.flexml import FlexMLError
+from .flexc.flexml import (
+    PANEL_TIME_FORMAT,
+    FlexMLError,
+    FlexMLReplyError,
+    build_set_clock_command,
+    parse_set_clock,
+)
 from .flexc.logs import LogReadBusy, build_log_command, parse_log
 from .flexc.panel_status import PANEL_FAULT_ALERTS, is_status_panel_unsupported
 from .flexc.read_retry import async_retry_read_once
@@ -129,7 +139,32 @@ def _spc_datetime(value: Any, timezone: tzinfo) -> datetime | None:
         return None
 
 
-def _panel_state_from_summary(summary: dict[str, str]) -> PanelState:
+class ClockNotConfirmed(FlexCError):
+    """SET_CLOCK got no reply; ``offset`` is the clock offset read afterwards."""
+
+    def __init__(self, offset: int | None) -> None:
+        super().__init__(f"SET_CLOCK not confirmed; clock offset now {offset} s")
+        self.offset = offset
+
+
+def _clock_offset(value: Any, local_now: datetime | None) -> int | None:
+    """Return SPC_TIME minus Home Assistant's local wall-clock time, in seconds.
+
+    Both sides are compared as wall-clock times without a time zone, so the
+    hour around a daylight saving change cannot give a false one-hour offset.
+    """
+    if value is None or local_now is None:
+        return None
+    try:
+        panel_time = datetime.strptime(str(value).strip(), PANEL_TIME_FORMAT)
+    except ValueError:
+        return None
+    return round((panel_time - local_now.replace(tzinfo=None)).total_seconds())
+
+
+def _panel_state_from_summary(
+    summary: dict[str, str], local_now: datetime | None = None
+) -> PanelState:
     return PanelState(
         battery_voltage=_float_value(summary.get("SPC_BATT_VOLT"), "V"),
         aux_voltage=_float_value(summary.get("SPC_AUX_VOLT"), "V"),
@@ -146,6 +181,7 @@ def _panel_state_from_summary(summary: dict[str, str]) -> PanelState:
         serial_number=summary.get("SPC_SERIAL_NO"),
         firmware_version=summary.get("SPC_FW_VERSION"),
         hardware_version=summary.get("SPC_HW_VERSION"),
+        clock_offset=_clock_offset(summary.get("SPC_TIME"), local_now),
         raw=dict(summary),
         updated_at=datetime.now(UTC),
     )
@@ -397,6 +433,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._ethernet_counters_read_at: float | None = None
         # FlexC session in which GET_ETHERNET_STATUS answered "not available".
         self._ethernet_unsupported_generation: int | None = None
+        # Automatic clock setting: when it was last sent, and whether the
+        # panel refused it (RESULT 65, not in the Command Profile).
+        self._clock_synced_at: float | None = None
+        self._clock_sync_refused = False
         self._client_operation_lock = asyncio.Lock()
         # One log read at a time per panel, so that repeated log requests
         # cannot queue up in front of the regular polling and alarm commands.
@@ -587,6 +627,108 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 description=f"reading the {kind} log",
             )
         return parse_log(response, kind, dt_util.get_default_time_zone())
+
+    async def _async_keep_clock_in_sync_locked(self) -> None:
+        """Set the panel clock when it is off by more than the limit (lock held).
+
+        Sent at most once per CLOCK_SYNC_INTERVAL and never repeated within
+        it, also when the command failed or timed out. The next panel update
+        reads the clock again, so the offset shown is always the panel's own.
+        A panel that refuses the command (RESULT 65) is not asked again until
+        the integration is reloaded.
+        """
+        if self._clock_sync_refused or not self.entry.options.get(
+            CONF_CLOCK_SYNC, DEFAULT_CLOCK_SYNC
+        ):
+            return
+        offset = self.state.panel.clock_offset
+        if offset is None or abs(offset) <= CLOCK_SYNC_LIMIT:
+            return
+        now = time.monotonic()
+        if (
+            self._clock_synced_at is not None
+            and now - self._clock_synced_at < CLOCK_SYNC_INTERVAL
+        ):
+            return
+        self._clock_synced_at = now
+        local_time = dt_util.now()
+        command = build_set_clock_command(
+            local_time, self.client.command_username, self.client.command_password
+        )
+        try:
+            parse_set_clock(await self.client.async_send_flexml(command))
+        except FlexCCommandTimeout:
+            _LOGGER.warning(
+                "SET_CLOCK timed out; not repeated. The next panel update "
+                "reads the clock again"
+            )
+            await self.client.async_recover_session()
+            return
+        except FlexMLReplyError as err:
+            if err.code == "65":
+                self._clock_sync_refused = True
+                _LOGGER.warning(
+                    "The panel refused SET_CLOCK (not in the Command Profile of "
+                    "the FlexC ATS); the clock is not set again until the "
+                    "integration is reloaded"
+                )
+                return
+            _LOGGER.warning("Could not set the SPC panel clock: %s", err)
+            return
+        except FlexMLError as err:
+            _LOGGER.warning("Could not set the SPC panel clock: %s", err)
+            return
+        _LOGGER.info(
+            "SPC panel clock was %+d s off; set to %s", offset, local_time.isoformat()
+        )
+
+    async def async_set_panel_clock(self) -> int | None:
+        """Set the panel clock to Home Assistant's local time, then read it back.
+
+        CMD_SET_CLOCK is sent once and never repeated. The panel summary is
+        read afterwards, so the returned clock offset shows the panel's own
+        clock rather than an assumed result. When the command timed out, the
+        read-back decides: ``ClockNotConfirmed`` carries the offset read.
+        """
+        timed_out = False
+        async with self._client_operation_lock:
+            await self.client.async_ensure_connected()
+            local_time = dt_util.now()
+            command = build_set_clock_command(
+                local_time, self.client.command_username, self.client.command_password
+            )
+            _LOGGER.info("Setting the SPC panel clock to %s", local_time.isoformat())
+            try:
+                parse_set_clock(await self.client.async_send_flexml(command))
+            except FlexCCommandTimeout:
+                timed_out = True
+                _LOGGER.warning(
+                    "SET_CLOCK timed out; recovering the FlexC session and "
+                    "reading the panel clock back instead of repeating it"
+                )
+                await self.client.async_recover_session()
+            try:
+                summary = await async_retry_read_once(
+                    self.client.async_get_panel_summary,
+                    description="reading the panel clock after SET_CLOCK",
+                )
+            except (FlexCError, FlexMLError) as err:
+                if timed_out:
+                    raise ClockNotConfirmed(None) from err
+                # The panel accepted the command; only the check failed.
+                _LOGGER.warning("Could not read the panel clock back: %s", err)
+                return None
+            if not summary:
+                # Keep the panel state, as the regular update does.
+                if timed_out:
+                    raise ClockNotConfirmed(None)
+                return None
+            self.state.panel = _panel_state_from_summary(summary, dt_util.now())
+        self.async_update_listeners()
+        offset = self.state.panel.clock_offset
+        if timed_out:
+            raise ClockNotConfirmed(offset)
+        return offset
 
     async def async_restore_area_history(self) -> None:
         """Restore persisted area history, never stale operating modes."""
@@ -881,7 +1023,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     description="reading panel summary",
                 )
                 if summary:
-                    self.state.panel = _panel_state_from_summary(summary)
+                    self.state.panel = _panel_state_from_summary(summary, dt_util.now())
+                    await self._async_keep_clock_in_sync_locked()
                 alerts = await async_retry_read_once(
                     self.client.async_get_alert_status,
                     description="reading panel alerts",

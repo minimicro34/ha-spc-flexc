@@ -6,6 +6,12 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- **Clock offset** diagnostic sensor: the panel clock (`SPC_TIME`) minus Home Assistant's local time, in seconds ([#52](https://github.com/minimicro34/ha-spc-flexc/issues/52)).
+- `spc_flexc.set_clock` action (administrators only): sets the panel clock to Home Assistant's local time with `CMD_SET_CLOCK`, sends it once, reads the clock back and returns the new offset.
+- **Keep the panel clock in sync with Home Assistant** option (on by default): sets the panel clock when it is more than 3 seconds off, at most once an hour; stops asking after the panel refuses the command (`65`) until the integration is reloaded.
+
 ## [1.1.11-beta.11] - 2026-12-08
 
 ### Version

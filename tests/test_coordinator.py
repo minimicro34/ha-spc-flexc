@@ -70,6 +70,7 @@ def _coordinator_stub() -> MagicMock:
     coordinator.client.async_wait_for_event_resync = AsyncMock(return_value=0.0)
     coordinator._async_read_system_alerts_locked = AsyncMock()
     coordinator._async_read_ethernet_counters_locked = AsyncMock()
+    coordinator._async_keep_clock_in_sync_locked = AsyncMock()
     return coordinator
 
 
@@ -577,6 +578,7 @@ async def test_update_data_refreshes_discovered_panel_objects() -> None:
 
     assert state is coordinator.state
     assert state.panel.installation_name == "Home"
+    coordinator._async_keep_clock_in_sync_locked.assert_awaited_once()
     assert state.ats[2].name == "FlexC"
     assert state.areas[1].name == "Home"
     assert state.faults.rf_jamming is False
