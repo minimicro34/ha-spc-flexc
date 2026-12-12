@@ -836,7 +836,9 @@ test("clock diagnostics preserve signed offsets, zero and the three-second indic
     ["-3", "-3 s", "ok"], ["3", "+3 s", "ok"], ["0", "0 s", "ok"],
   ]) {
     card._hass.states[sensor].state = state;
-    assert.ok(card._renderPanelClock().includes('technical-value ' + css + '">' + expected), state);
+    const html = card._renderPanelClock();
+    const summary = html.match(/<summary>([\s\S]*?)<\/summary>/)?.[1];
+    assert.ok(summary?.includes('clock-offset ' + css + '">' + expected), state);
   }
   for (const state of ["unknown", "unavailable", "", "Infinity", "0x10", "NaN"]) {
     card._hass.states[sensor].state = state;
@@ -968,4 +970,48 @@ test("clock diagnostics use all five card languages and preserve German terminol
     assert.doesNotMatch(html, /clock\.(title|offset|note|sync)/);
     assert.ok(!card._t("clock.confirm", { panel: "Test" }).includes("{panel}"));
   }
+});
+
+test("clock details are initially collapsed with signed offset in the summary and controls in the body", () => {
+  const { card } = clockFixture();
+  const html = card._renderPanelClock();
+  assert.match(html, /<details class="system-detail-card" data-system-detail-key="panel-clock">/);
+  const summary = html.match(/<summary>([\s\S]*?)<\/summary>/)?.[1];
+  assert.ok(summary);
+  assert.match(summary, /Clock offset:.*-4 s/);
+  assert.doesNotMatch(summary, /data-spc-clock-set|<button/);
+  assert.match(html, /<\/summary>\s*<div class="system-detail-body">[\s\S]*data-spc-clock-set="panel-a"[\s\S]*<\/details>/);
+});
+
+test("clock warning uses a scoped orange color rather than the general warning theme color", () => {
+  const { card } = clockFixture();
+  const css = card._styles();
+  assert.match(css, /\[data-technical-section="panel-clock"\] \.warning\s*\{\s*color: var\(--orange-color, #ff9800\);/);
+});
+
+test("clock details retain their open state during diagnostic rerenders", () => {
+  // Exercise the existing responsive renderer's details preservation wrapper.
+  const responsive = read("../frontend/src/spc-flexc-responsive.js");
+  const original = { dataset: { systemDetailKey: "panel-clock" }, open: true };
+  const replaced = { dataset: { systemDetailKey: "panel-clock" }, open: false };
+  const other = { dataset: { systemDetailKey: "ethernet-counters" }, open: false };
+  const before = [original, other];
+  const after = [replaced, other];
+  class MockCard {
+    _styles() { return ""; }
+    _renderTechnicalSystem() { return ""; }
+    _render() { this.nodes = after; }
+    querySelectorAll(selector) {
+      return selector.endsWith("[open]") ? this.nodes.filter(node => node.open) : this.nodes;
+    }
+  }
+  runInNewContext(responsive, { SpcFlexCCard: MockCard });
+  const card = new MockCard();
+  card.nodes = before;
+  card._render();
+  assert.equal(replaced.open, true);
+  assert.equal(other.open, false);
+  replaced.open = false;
+  card._render();
+  assert.equal(replaced.open, false);
 });
