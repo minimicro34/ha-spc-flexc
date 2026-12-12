@@ -406,11 +406,13 @@ async def test_one_log_read_at_a_time_per_panel() -> None:
     assert await coordinator.async_read_log("system") == []
 
 
-def _registered_handler(hass: MagicMock):
+def _registered_handler(hass: MagicMock, service: str = "get_log"):
     hass.services.has_service.return_value = False
     async_setup_services(hass)
-    args = hass.services.async_register.call_args.args
-    return args[2]
+    for call in hass.services.async_register.call_args_list:
+        if call.args[1] == service:
+            return call.args[2]
+    raise AssertionError(f"{service} not registered")
 
 
 @pytest.mark.asyncio

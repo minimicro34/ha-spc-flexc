@@ -46,13 +46,14 @@ def _coordinator() -> MagicMock:
     panel.aux_voltage = 13.6
     panel.aux_current = 120.0
     panel.ac_frequency = 50.0
+    panel.clock_offset = -2
     return coordinator
 
 
 def test_panel_sensors_and_device_info() -> None:
     coordinator = _coordinator()
     sensors = [SpcPanelSensor(coordinator, description) for description in DESCRIPTIONS]
-    assert [sensor.native_value for sensor in sensors] == [13.7, 13.6, 120.0, 50.0]
+    assert [sensor.native_value for sensor in sensors] == [13.7, 13.6, 120.0, 50.0, -2]
     info = build_device_info(coordinator)
     assert info["identifiers"] == {("spc_flexc", "SERIAL")}
     assert info["name"] == "Maison"
@@ -197,8 +198,8 @@ async def test_setup_entry_adds_static_and_dynamic_sensors() -> None:
     await async_setup_entry(
         MagicMock(), entry, lambda entities: batches.append(list(entities))
     )
-    # 4 panel sensors, 3 diagnostics and 4 Ethernet counters.
-    assert len(batches[0]) == 11
+    # 5 panel sensors, 3 diagnostics and 4 Ethernet counters.
+    assert len(batches[0]) == 12
     assert (
         sum(isinstance(entity, SpcPirSlowReadDiagnosticSensor) for entity in batches[0])
         == 1

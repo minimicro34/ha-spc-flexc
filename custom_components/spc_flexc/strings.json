@@ -55,7 +55,8 @@
       "ethernet_tx_packets": {"name": "Ethernet packets sent"},
       "ethernet_tx_bytes": {"name": "Ethernet data sent"},
       "ethernet_rx_packets": {"name": "Ethernet packets received"},
-      "ethernet_rx_bytes": {"name": "Ethernet data received"}
+      "ethernet_rx_bytes": {"name": "Ethernet data received"},
+      "clock_offset": {"name": "Clock offset"}
     },
     "button": {
       "open_momentarily": {"name": "Momentary free mode"},
@@ -88,6 +89,10 @@
     "log_not_permitted": {
       "message": "The panel does not allow reading the {log} log: CMD_{command} is not ticked in the ATS's Command Profile."
     },
+    "set_clock_failed": {"message": "Could not set the panel clock: {error}"},
+    "set_clock_not_permitted": {"message": "The panel does not allow setting the clock: CMD_SET_CLOCK is not ticked in the ATS's Command Profile."},
+    "set_clock_not_confirmed": {"message": "The panel did not confirm the clock change. The command was not repeated; the clock offset read afterwards is {offset} s."},
+    "set_clock_not_read_back": {"message": "The panel did not confirm the clock change, and the clock could not be read back. The command was not repeated; check the Clock offset sensor after the next panel update."},
     "area_not_ready_engineer": {"message": "Cannot arm {area}: installer/engineer mode is active (SPC reason {reason})."},
     "area_not_ready_zone": {"message": "Cannot arm {area}: zone {zone} (ID {zone_id}) is not ready (SPC reason {reason})."},
     "area_not_ready_faults": {"message": "Cannot change the mode of {area}: the area is not ready (SPC reason {reason}). Active faults: {faults}"},
@@ -96,6 +101,24 @@
     "partset_b_not_supported": {"message": "{area} does not support Part Set B."},
     "global_arm_incomplete": {"message": "SPC global arming was incomplete. Areas already commanded: {areas}. Error: {error}"},
     "global_disarm_incomplete": {"message": "SPC global disarming was incomplete. Errors: {errors}"}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "One USER_ID=Display name per line (for example 9995=Home Assistant).",
+        "data": {
+          "user_aliases": "User name overrides",
+          "keep_clock_in_sync": "Keep the panel clock in sync with Home Assistant"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "When the panel clock is more than 3 seconds off, set it to Home Assistant's time, at most once an hour. The Command Profile of the FlexC ATS must allow setting the clock."
+        }
+      }
+    },
+    "error": {
+      "invalid_aliases": "Use one numeric USER_ID=Display name per line."
+    }
   },
   "selector": {
     "log": {
@@ -135,6 +158,16 @@
         "limit": {
           "name": "Limit",
           "description": "Maximum number of entries to return."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Set panel clock",
+      "description": "Sets the SPC panel clock to Home Assistant's local time, then reads the panel clock back and returns the remaining offset in seconds. The command is sent once and never repeated. Administrators only.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panel",
+          "description": "SPC FlexC panel. Needed only when there are several."
         }
       }
     }

@@ -125,6 +125,9 @@
       },
       "ethernet_rx_bytes": {
         "name": "Empfangene Ethernet-Daten"
+      },
+      "clock_offset": {
+        "name": "Zeitverschiebung"
       }
     },
     "button": {
@@ -192,15 +195,31 @@
     },
     "log_not_permitted": {
       "message": "Die Zentrale erlaubt das Lesen des Ereignisspeichers {log} nicht: CMD_{command} ist im Befehlsprofil des ATS nicht aktiviert."
+    },
+    "set_clock_failed": {
+      "message": "Die Uhr der Zentrale konnte nicht gestellt werden: {error}"
+    },
+    "set_clock_not_permitted": {
+      "message": "Die Zentrale erlaubt das Stellen der Uhr nicht: CMD_SET_CLOCK ist im Befehlsprofil des ATS nicht aktiviert."
+    },
+    "set_clock_not_confirmed": {
+      "message": "Die Zentrale hat die Uhrzeitänderung nicht bestätigt. Der Befehl wurde nicht wiederholt; die danach gelesene Abweichung beträgt {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "Die Zentrale hat die Uhrzeitänderung nicht bestätigt, und die Uhr konnte nicht zurückgelesen werden. Der Befehl wurde nicht wiederholt; prüfen Sie den Sensor Zeitverschiebung nach der nächsten Aktualisierung der Zentrale."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Benutzeranzeigenamen",
+        "title": "Optionen",
         "description": "Eine Zeile pro USER_ID=Anzeigename (z. B. 9995=Home Assistant).",
         "data": {
-          "user_aliases": "Benutzernamen überschreiben"
+          "user_aliases": "Benutzernamen überschreiben",
+          "keep_clock_in_sync": "Uhr der Zentrale mit Home Assistant synchron halten"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "Wenn die Uhr der Zentrale mehr als 3 Sekunden abweicht, wird sie auf die Zeit von Home Assistant gestellt, höchstens einmal pro Stunde. Das Befehlsprofil des FlexC-ATS muss das Stellen der Uhr erlauben."
         }
       }
     },
@@ -246,6 +265,16 @@
         "atp": {
           "name": "ATP",
           "description": "ATP-Nummer innerhalb des ATS für ATP-Ereignisspeicher (Standard 1)."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Uhr der Zentrale stellen",
+      "description": "Stellt die Uhr der SPC-Zentrale auf die lokale Zeit von Home Assistant, liest die Uhr der Zentrale danach zurück und gibt die verbleibende Abweichung in Sekunden zurück. Der Befehl wird einmal gesendet und nie wiederholt. Nur für Administratoren.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Zentrale",
+          "description": "SPC FlexC-Zentrale. Nur bei mehreren Zentralen erforderlich."
         }
       }
     }

@@ -125,6 +125,9 @@
       },
       "ethernet_rx_bytes": {
         "name": "Ethernet mottagen data"
+      },
+      "clock_offset": {
+        "name": "Klockavvikelse"
       }
     },
     "button": {
@@ -192,15 +195,31 @@
     },
     "log_not_permitted": {
       "message": "Centralen tillåter inte att {log}-loggen läses: CMD_{command} är inte markerad i ATS:ens kommandoprofil."
+    },
+    "set_clock_failed": {
+      "message": "Kunde inte ställa centralens klocka: {error}"
+    },
+    "set_clock_not_permitted": {
+      "message": "Centralen tillåter inte att klockan ställs: CMD_SET_CLOCK är inte ikryssat i ATS:ens kommandoprofil."
+    },
+    "set_clock_not_confirmed": {
+      "message": "Centralen bekräftade inte klockändringen. Kommandot upprepades inte; avvikelsen som lästes efteråt är {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "Centralen bekräftade inte klockändringen, och klockan kunde inte läsas av efteråt. Kommandot upprepades inte; se sensorn Klockavvikelse efter nästa uppdatering från centralen."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Visningsnamn för användare",
+        "title": "Alternativ",
         "description": "Ett USER_ID=Visningsnamn per rad (till exempel 9995=Home Assistant).",
         "data": {
-          "user_aliases": "Ersättningsnamn för användare"
+          "user_aliases": "Ersättningsnamn för användare",
+          "keep_clock_in_sync": "Håll centralens klocka i synk med Home Assistant"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "När centralens klocka går mer än 3 sekunder fel ställs den efter Home Assistants tid, högst en gång i timmen. FlexC-ATS:ens kommandoprofil måste tillåta att klockan ställs."
         }
       }
     },
@@ -246,6 +265,16 @@
         "atp": {
           "name": "ATP",
           "description": "ATP-nummer inom ATS:en, för ATP-loggarna (standard 1)."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Ställ centralens klocka",
+      "description": "Ställer SPC-centralens klocka till Home Assistants lokala tid, läser sedan av centralens klocka och returnerar kvarvarande avvikelse i sekunder. Kommandot skickas en gång och upprepas aldrig. Endast administratörer.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Central",
+          "description": "SPC FlexC-central. Behövs bara om det finns flera."
         }
       }
     }

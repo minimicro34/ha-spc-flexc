@@ -308,6 +308,7 @@ async def test_status_read_is_the_last_command_and_a_timeout_keeps_the_update() 
     coordinator._ats_discovery_complete = False
     coordinator._discovery_requested = False
     coordinator.client.async_ensure_connected = AsyncMock()
+    coordinator._async_keep_clock_in_sync_locked = AsyncMock()
     coordinator._panel_status_unsupported_generation = None
     coordinator._fault_event_revisions = {}
     coordinator.client.session_generation = 1

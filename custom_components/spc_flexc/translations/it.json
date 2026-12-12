@@ -125,6 +125,9 @@
       },
       "ethernet_rx_bytes": {
         "name": "Dati Ethernet ricevuti"
+      },
+      "clock_offset": {
+        "name": "Scostamento orologio"
       }
     },
     "button": {
@@ -192,15 +195,31 @@
     },
     "log_not_permitted": {
       "message": "La centrale non consente la lettura dello storico {log}: CMD_{command} non è selezionato nel profilo comandi dell'ATS."
+    },
+    "set_clock_failed": {
+      "message": "Impossibile impostare l'orologio della centrale: {error}"
+    },
+    "set_clock_not_permitted": {
+      "message": "La centrale non consente di impostare l'orologio: CMD_SET_CLOCK non è selezionato nel profilo comandi dell'ATS."
+    },
+    "set_clock_not_confirmed": {
+      "message": "La centrale non ha confermato la modifica dell'orologio. Il comando non è stato ripetuto; lo scostamento riletto dopo è di {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "La centrale non ha confermato la modifica dell'orologio e non è stato possibile rileggerlo. Il comando non è stato ripetuto; controllare il sensore Scostamento orologio dopo il prossimo aggiornamento della centrale."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Nomi visualizzati degli utenti",
+        "title": "Opzioni",
         "description": "Una riga per utente nel formato ID=Nome (ad esempio 9995=Home Assistant).",
         "data": {
-          "user_aliases": "Alias degli utenti"
+          "user_aliases": "Alias degli utenti",
+          "keep_clock_in_sync": "Mantieni l’orologio della centrale sincronizzato con Home Assistant"
+        },
+        "data_description": {
+          "keep_clock_in_sync": "Quando l’orologio della centrale ha più di 3 secondi di scarto, viene impostato sull’ora di Home Assistant, al massimo una volta all’ora. Il profilo comandi dell’ATS FlexC deve consentire l’impostazione dell’orologio."
         }
       }
     },
@@ -246,6 +265,16 @@
         "limit": {
           "name": "Limite",
           "description": "Numero massimo di voci restituite."
+        }
+      }
+    },
+    "set_clock": {
+      "name": "Imposta orologio della centrale",
+      "description": "Imposta l'orologio della centrale SPC sull'ora locale di Home Assistant, poi rilegge l'orologio della centrale e restituisce lo scostamento residuo in secondi. Il comando viene inviato una sola volta e mai ripetuto. Solo amministratori.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Centrale",
+          "description": "Centrale SPC FlexC. Necessaria solo se ce ne sono più di una."
         }
       }
     }

@@ -5,8 +5,12 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from xml.sax.saxutils import quoteattr
+
+# SPC_TIME, CMD_SET_CLOCK TIME and log timestamps: local time, no time zone.
+PANEL_TIME_FORMAT = "%H%M%S%d%m%Y"
 
 
 class FlexMLError(Exception):
@@ -44,6 +48,19 @@ def _build_command_envelope(commands: str, username: str, password: str) -> str:
 def build_panel_summary_command(username: str, password: str) -> str:
     """Build CMD_GET_PANEL_SUMMARY."""
     return _build_command_envelope("<CMD_GET_PANEL_SUMMARY />", username, password)
+
+
+def build_set_clock_command(local_time: datetime, username: str, password: str) -> str:
+    """Build CMD_SET_CLOCK for a local wall-clock time.
+
+    The panel keeps local time without a time zone, so the time is sent as
+    Home Assistant's local wall-clock time.
+    """
+    return _build_command_envelope(
+        f'<CMD_SET_CLOCK TIME="{local_time.strftime(PANEL_TIME_FORMAT)}" />',
+        username,
+        password,
+    )
 
 
 def build_zone_status_command(zone_id: int, username: str, password: str) -> str:
@@ -259,6 +276,14 @@ def parse_door_control(response: str) -> None:
     if reply is None:
         raise FlexMLError("REPLY_DOOR_CONTROL not found")
     _validate_reply(reply, "REPLY_DOOR_CONTROL")
+
+
+def parse_set_clock(response: str) -> None:
+    root = _parse_reply_root(response)
+    reply = root.find("REPLY_SET_CLOCK")
+    if reply is None:
+        raise FlexMLError("REPLY_SET_CLOCK not found")
+    _validate_reply(reply, "REPLY_SET_CLOCK")
 
 
 def parse_door_config(response: str, door_id: int) -> dict[str, str]:

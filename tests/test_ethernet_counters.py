@@ -237,9 +237,12 @@ async def test_transport_failure_before_the_read_clears_the_counters(
         return_value=status_answered
     )
     coordinator._async_read_ethernet_counters_locked = AsyncMock()
+    coordinator._async_keep_clock_in_sync_locked = AsyncMock(return_value=True)
 
     await SpcFlexCCoordinator._async_update_data(coordinator)
 
+    # No summary in this update: the clock is not set on an old offset.
+    coordinator._async_keep_clock_in_sync_locked.assert_not_awaited()
     if status_answered:
         coordinator._async_read_ethernet_counters_locked.assert_awaited_once()
         assert coordinator.state.ethernet_counters == COUNTERS
@@ -247,3 +250,38 @@ async def test_transport_failure_before_the_read_clears_the_counters(
         coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
         assert coordinator.state.ethernet_counters == {}
         assert coordinator._ethernet_counters_read_at is None
+
+
+@pytest.mark.asyncio
+async def test_transport_failure_while_setting_the_clock_skips_the_counters() -> None:
+    """The clock setting runs before the counters; after it fails, nothing follows."""
+
+    class _Lock:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *exc):
+            return False
+
+    coordinator = MagicMock()
+    coordinator.state = SpcState()
+    coordinator.state.ethernet_counters = dict(COUNTERS)
+    coordinator._ethernet_counters_read_at = 1000.0
+    coordinator._client_operation_lock = _Lock()
+    coordinator._ats_discovery_complete = False
+    coordinator._area_discovery_complete = False
+    coordinator._discovery_requested = False
+    coordinator.client.async_ensure_connected = AsyncMock()
+    coordinator.client.async_get_panel_summary = AsyncMock(
+        return_value={"INSTALLATION_NAME": "Home"}
+    )
+    coordinator.client.async_get_alert_status = AsyncMock(return_value=[])
+    coordinator._async_read_system_alerts_locked = AsyncMock(return_value=True)
+    coordinator._async_keep_clock_in_sync_locked = AsyncMock(return_value=False)
+    coordinator._async_read_ethernet_counters_locked = AsyncMock()
+
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+
+    coordinator._async_keep_clock_in_sync_locked.assert_awaited_once()
+    coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
+    assert coordinator.state.ethernet_counters == {}
