@@ -182,7 +182,7 @@ async def test_options_user_aliases(hass: HomeAssistant) -> None:
         "1": "Nicolas",
     }
     assert entry.data == OLD_DATA
-    assert entry.options["keep_clock_in_sync"] is True
+    assert entry.options["keep_clock_in_sync"] is False
 
     reopened = await hass.config_entries.options.async_init(entry.entry_id)
     assert reopened["type"] is FlowResultType.FORM
@@ -191,22 +191,22 @@ async def test_options_user_aliases(hass: HomeAssistant) -> None:
 
 
 async def test_options_keep_clock_in_sync(hass: HomeAssistant) -> None:
-    """The clock option is on by default and can be turned off."""
+    """The clock option is off by default and can be turned on."""
     entry = MockConfigEntry(domain=DOMAIN, title="SPC", data=OLD_DATA, options={})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     fields = {str(key): key for key in result["data_schema"].schema}
-    assert fields["keep_clock_in_sync"].default() is True
+    assert fields["keep_clock_in_sync"].default() is False
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"user_aliases": "", "keep_clock_in_sync": False}
+        result["flow_id"], {"user_aliases": "", "keep_clock_in_sync": True}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["keep_clock_in_sync"] is False
+    assert entry.options["keep_clock_in_sync"] is True
 
     reopened = await hass.config_entries.options.async_init(entry.entry_id)
     fields = {str(key): key for key in reopened["data_schema"].schema}
-    assert fields["keep_clock_in_sync"].default() is False
+    assert fields["keep_clock_in_sync"].default() is True
 
 
 async def test_options_reject_invalid_aliases(hass: HomeAssistant) -> None:

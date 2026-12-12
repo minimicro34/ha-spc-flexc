@@ -177,10 +177,10 @@
         "description": "Une ligne par utilisateur au format ID=Nom (exemple : 9995=Home Assistant).",
         "data": {
           "user_aliases": "Alias des utilisateurs",
-          "keep_clock_in_sync": "Garder l’horloge de la centrale synchronisée avec Home Assistant"
+          "keep_clock_in_sync": "Synchroniser automatiquement l’horloge de la centrale avec Home Assistant"
         },
         "data_description": {
-          "keep_clock_in_sync": "Quand l’horloge de la centrale a plus de 3 secondes d’écart, la régler sur l’heure de Home Assistant, au plus une fois par heure. Le profil de commandes de l’ATS FlexC doit autoriser le réglage de l’horloge."
+          "keep_clock_in_sync": "Lorsque le décalage de l’horloge dépasse 3 secondes, la régler sur l’heure de Home Assistant, au plus une fois par heure. Le profil de commandes de l’ATS FlexC doit autoriser le réglage de l’horloge."
         }
       }
     },

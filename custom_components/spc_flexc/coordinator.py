@@ -662,7 +662,15 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 "SET_CLOCK timed out; not repeated. The next panel update "
                 "reads the clock again"
             )
-            await self.client.async_recover_session()
+            try:
+                await self.client.async_recover_session()
+            except FlexCError as err:
+                _LOGGER.warning("Could not recover the FlexC session: %s", err)
+            return
+        except FlexCError as err:
+            # Optional: the rest of the panel update goes on, and its own
+            # reads handle a connection that was lost.
+            _LOGGER.warning("Could not set the SPC panel clock: %s", err)
             return
         except FlexMLReplyError as err:
             if err.code == "65":
@@ -693,6 +701,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         timed_out = False
         async with self._client_operation_lock:
             await self.client.async_ensure_connected()
+            # A manual attempt also starts the automatic interval, so the
+            # automatic setting does not follow right after it.
+            self._clock_synced_at = time.monotonic()
             local_time = dt_util.now()
             command = build_set_clock_command(
                 local_time, self.client.command_username, self.client.command_password

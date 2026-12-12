@@ -223,7 +223,9 @@ async def test_empty_read_back_keeps_the_panel_state() -> None:
 
 def _auto(offset, options=None, send=None) -> MagicMock:
     coordinator = _coordinator(send=send)
-    coordinator.entry.options = {} if options is None else options
+    coordinator.entry.options = (
+        {"keep_clock_in_sync": True} if options is None else options
+    )
     coordinator._clock_synced_at = None
     coordinator._clock_sync_refused = False
     coordinator.state.panel.clock_offset = offset
@@ -242,7 +244,7 @@ async def _keep(coordinator, monotonic=1000.0):
 
 
 @pytest.mark.asyncio
-async def test_clock_is_set_automatically_by_default_above_the_limit() -> None:
+async def test_clock_is_set_automatically_above_the_limit() -> None:
     coordinator = _auto(-4)
     await _keep(coordinator)
     coordinator.client.async_send_flexml.assert_awaited_once()
@@ -260,8 +262,10 @@ async def test_clock_within_the_limit_is_left_alone(offset) -> None:
 
 
 @pytest.mark.asyncio
-async def test_clock_is_not_set_when_the_option_is_off() -> None:
-    coordinator = _auto(30, options={"keep_clock_in_sync": False})
+@pytest.mark.parametrize("options", [{}, {"keep_clock_in_sync": False}])
+async def test_clock_is_not_set_unless_the_option_is_on(options) -> None:
+    """Off by default: installs that never saved the option are left alone."""
+    coordinator = _auto(30, options=options)
     await _keep(coordinator)
     coordinator.client.async_send_flexml.assert_not_awaited()
 
@@ -293,3 +297,37 @@ async def test_clock_timeout_recovers_the_session_without_repeating() -> None:
     await _keep(coordinator)
     coordinator.client.async_send_flexml.assert_awaited_once()
     coordinator.client.async_recover_session.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_clock_connection_error_does_not_fail_the_panel_update() -> None:
+    coordinator = _auto(30, send=AsyncMock(side_effect=FlexCConnectionError("lost")))
+    await _keep(coordinator)
+    coordinator.client.async_send_flexml.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_clock_failed_session_recovery_does_not_fail_the_panel_update() -> None:
+    coordinator = _auto(30, send=AsyncMock(side_effect=FlexCCommandTimeout("slow")))
+    coordinator.client.async_recover_session = AsyncMock(
+        side_effect=FlexCConnectionError("lost")
+    )
+    await _keep(coordinator)
+    coordinator.client.async_recover_session.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_manual_set_starts_the_automatic_interval() -> None:
+    coordinator = _auto(30)
+    with patch(
+        "custom_components.spc_flexc.coordinator.time.monotonic", return_value=5000.0
+    ):
+        await _set(coordinator)
+    assert coordinator._clock_synced_at == 5000.0
+    coordinator.client.async_send_flexml.reset_mock()
+    coordinator.state.panel.clock_offset = 30
+    await _keep(coordinator, monotonic=5000.0 + 60)
+    coordinator.client.async_send_flexml.assert_not_awaited()
+    # A second manual correction is still sent at once.
+    await _set(coordinator)
+    coordinator.client.async_send_flexml.assert_awaited_once()
