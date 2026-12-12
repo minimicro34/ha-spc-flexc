@@ -192,5 +192,5 @@ async def async_unload_entry(
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload when user display aliases are changed."""
+    """Reload when the options (display aliases, panel clock) are changed."""
     await hass.config_entries.async_reload(entry.entry_id)

@@ -108,6 +108,8 @@ class PanelState:
     serial_number: str | None = None
     firmware_version: str | None = None
     hardware_version: str | None = None
+    # SPC_TIME minus Home Assistant's local wall-clock time, in seconds.
+    clock_offset: int | None = None
     raw: dict[str, Any] = field(default_factory=dict)
     updated_at: datetime | None = None
 
