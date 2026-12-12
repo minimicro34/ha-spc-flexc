@@ -4,6 +4,34 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.11-beta.13] - 2026-12-12
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.13`
+- SPC FlexC Card: `1.1.11`
+
+### Changed
+
+- Make the Panel clock diagnostic collapsible, matching the other System diagnostics. Keep the signed offset visible in the summary while the explanation, manual action and response remain inside the expanded section. Preserve the expanded state across routine card updates.
+- Use a clock-specific orange warning indication for offsets greater than 3 seconds in magnitude, rather than a theme warning color that may appear red. The offset is diagnostic, not an alarm. No backend, polling or automatic synchronization changes.
+
+### Tests
+
+- Extend clock renderer regression tests to check the collapsed summary, signed offset and threshold colors, action placement and preservation of the expanded state during rerenders.
+
+### Real-world validation
+
+- Maintainer tested the preceding beta.12 (card 1.1.10) on SPC4300 firmware 3.16.1 in the French Home Assistant iPhone app on 2026-12-12: initial offset −53 s; manual command accepted, returned offset 0 s, and the diagnostic sensor displayed 0 s. The maintainer also received a time-change SMS and Acre notification.
+
+### Known limitations
+
+- The new collapsible layout still needs real-browser validation. Automatic synchronization, SPC5330 feedback and physical door validation remain pending. Panel notification settings may cause a notification for each clock correction; automatic synchronization remains opt-in.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.12...v1.1.11-beta.13
+
+---
+
 ## [1.1.11-beta.12] - 2026-12-12
 
 ### Version
