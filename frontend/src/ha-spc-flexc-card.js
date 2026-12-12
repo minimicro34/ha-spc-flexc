@@ -2297,21 +2297,25 @@ class SpcFlexCCard extends HTMLElement {
     const color = offset === null ? "muted" : Math.abs(offset) > 3 ? "warning" : "ok";
     return `<div class="technical-section" data-technical-section="panel-clock">
       <div class="technical-section-title">${this._t("clock.title")}</div>
-      ${this._technicalLine(this._t("clock.offset"), value, color)}
-      <div class="muted">${this._t("clock.note")}</div>
-      ${showControl ? `<div class="clock-action">
-        <button type="button" class="control-button clock-control"
-          data-spc-clock-set="${this._escapeHtml(scope || "")}"
-          ${this._clockCanSet(context) ? "" : "disabled"}>
-          <ha-icon icon="mdi:clock-sync-outline"></ha-icon>
-          <span>${this._t(busy ? "clock.busy" : "clock.sync")}</span>
-        </button>
-        ${!busy && !this._clockCanSet(context) ? `<div class="muted">${this._t("clock.unavailable")}</div>` : ""}
-        <div role="status" aria-live="polite">
-          ${!busy && currentFeedback
-            ? `<span class="${feedback.color}">${this._escapeHtml(this._t(feedback.key, feedback.variables))}</span>` : ""}
+      <details class="system-detail-card" data-system-detail-key="panel-clock">
+        <summary><span>${this._escapeHtml(this._t("clock.offset"))}: <span class="clock-offset ${color}">${this._escapeHtml(value)}</span></span></summary>
+        <div class="system-detail-body">
+          <div class="muted">${this._t("clock.note")}</div>
+          ${showControl ? `<div class="clock-action">
+            <button type="button" class="control-button clock-control"
+              data-spc-clock-set="${this._escapeHtml(scope || "")}"
+              ${this._clockCanSet(context) ? "" : "disabled"}>
+              <ha-icon icon="mdi:clock-sync-outline"></ha-icon>
+              <span>${this._t(busy ? "clock.busy" : "clock.sync")}</span>
+            </button>
+            ${!busy && !this._clockCanSet(context) ? `<div class="muted">${this._t("clock.unavailable")}</div>` : ""}
+            <div role="status" aria-live="polite">
+              ${!busy && currentFeedback
+                ? `<span class="${feedback.color}">${this._escapeHtml(this._t(feedback.key, feedback.variables))}</span>` : ""}
+            </div>
+          </div>` : ""}
         </div>
-      </div>` : ""}
+      </details>
     </div>`;
   }
 
@@ -3227,6 +3231,17 @@ class SpcFlexCCard extends HTMLElement {
 
         .technical-section {
           padding-top: 15px;
+        }
+
+        /* A clock deviation is diagnostic, not an alarm. Do not use the
+           theme's warning-color here: some themes render it as red. */
+        [data-technical-section="panel-clock"] .warning {
+          color: var(--orange-color, #ff9800);
+        }
+
+        [data-technical-section="panel-clock"] > .system-detail-card > summary > span {
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
 
         .clock-action {
