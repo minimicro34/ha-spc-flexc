@@ -127,7 +127,7 @@
         "name": "Empfangene Ethernet-Daten"
       },
       "clock_offset": {
-        "name": "Uhrabweichung"
+        "name": "Zeitverschiebung"
       }
     },
     "button": {
@@ -206,7 +206,7 @@
       "message": "Die Zentrale hat die Uhrzeitänderung nicht bestätigt. Der Befehl wurde nicht wiederholt; die danach gelesene Abweichung beträgt {offset} s."
     },
     "set_clock_not_read_back": {
-      "message": "Die Zentrale hat die Uhrzeitänderung nicht bestätigt, und die Uhr konnte nicht zurückgelesen werden. Der Befehl wurde nicht wiederholt; prüfen Sie den Sensor Uhrabweichung nach der nächsten Aktualisierung der Zentrale."
+      "message": "Die Zentrale hat die Uhrzeitänderung nicht bestätigt, und die Uhr konnte nicht zurückgelesen werden. Der Befehl wurde nicht wiederholt; prüfen Sie den Sensor Zeitverschiebung nach der nächsten Aktualisierung der Zentrale."
     }
   },
   "options": {
