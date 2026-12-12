@@ -4,13 +4,43 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.11-beta.12] - 2026-12-12
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.12`
+- SPC FlexC Card: `1.1.10`
 
 ### Added
 
-- **Clock offset** diagnostic sensor: the panel clock (`SPC_TIME`) minus Home Assistant's local time, in seconds ([#52](https://github.com/minimicro34/ha-spc-flexc/issues/52)).
-- `spc_flexc.set_clock` action (administrators only): sets the panel clock to Home Assistant's local time with `CMD_SET_CLOCK`, sends it once, reads the clock back and returns the new offset.
-- **Keep the panel clock in sync with Home Assistant** option (off by default): sets the panel clock when it is more than 3 seconds off, at most once an hour, counted also from a manual `set_clock`; stops asking after the panel refuses the command (`65`) until the integration is reloaded.
+- **Clock offset** diagnostic sensor: the panel clock (`SPC_TIME`) minus Home Assistant's local time, in seconds, using existing panel updates ([#52](https://github.com/minimicro34/ha-spc-flexc/issues/52), [#57](https://github.com/minimicro34/ha-spc-flexc/pull/57)).
+- `spc_flexc.set_clock` action (administrators only): sets the panel clock to Home Assistant's local time with `CMD_SET_CLOCK`, sends it once, reads the clock back and returns the measured offset. Unconfirmed outcomes are reported without repeating the command.
+- **Keep the panel clock in sync with Home Assistant** option (off by default, including existing installations): correct offsets above 3 seconds in magnitude at most once per hour, including after a manual attempt. Refusals `17`, `65` and `103` suspend automatic correction until integration reload/restart or a successful manual clock setting. Explicit manual actions remain available without the automatic cooldown.
+- Add a **Panel clock** section to the card's System tab: signed, panel-scoped clock offset, unavailable/missing states, a diagnostic indication above 3 seconds, and an administrator-only manual synchronization action with confirmation, in-flight protection and actual response/error feedback. No extra polling or optimistic sensor update.
+- Localize the clock diagnostic, confirmation and feedback in English, French, Italian, Swedish and German.
+
+### Tests
+
+- Add backend regressions for opt-in defaults, command timing, local time and DST, permission enforcement, transport failures, read-back and automatic cooldown.
+- Add JavaScript regression tests for signed offsets and boundaries, panel isolation, unavailable states, administrator controls, confirmation, duplicate prevention, exact service targeting, read-back, errors, stale feedback and all five languages.
+
+### Real-world validation
+
+- ToFinToFun reported clock synchronization testing on SPC4300 firmware 3.14.1 in [PR #57](https://github.com/minimicro34/ha-spc-flexc/pull/57); clock drift was about one second per day or less over ten days, with larger offsets following panel restarts.
+
+### Known limitations
+
+- Maintainer validation on SPC4300 firmware 3.16.1, SPC5330 drift testing, real-browser card validation and native Italian wording review remain pending. Panel-local daylight saving behavior and NTP availability on other models/firmware are not established.
+- Physical door position, exit button, last access and reconnection validation remain pending before the planned stable release.
+
+### Contributors
+
+- Special thanks to [@ToFinToFun](https://github.com/ToFinToFun) for implementing clock synchronization, extensive backend regression tests and real-panel validation ([#57](https://github.com/minimicro34/ha-spc-flexc/pull/57)).
+- Thanks to [@Ruffy121](https://github.com/Ruffy121) for the German clock terminology review and [@sebastiannielsen](https://github.com/sebastiannielsen) for requesting the feature and sharing the SPC5330 drift observations ([#52](https://github.com/minimicro34/ha-spc-flexc/issues/52)).
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.11...v1.1.11-beta.12
+
+---
 
 ## [1.1.11-beta.11] - 2026-12-08
 
