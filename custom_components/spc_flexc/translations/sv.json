@@ -204,6 +204,9 @@
     },
     "set_clock_not_confirmed": {
       "message": "Centralen bekräftade inte klockändringen. Kommandot upprepades inte; avvikelsen som lästes efteråt är {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "Centralen bekräftade inte klockändringen, och klockan kunde inte läsas av efteråt. Kommandot upprepades inte; se sensorn Klockavvikelse efter nästa uppdatering från centralen."
     }
   },
   "options": {

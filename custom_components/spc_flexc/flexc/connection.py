@@ -1232,8 +1232,13 @@ class FlexCClient:
         )
         return elapsed_ms
 
-    async def async_send_flexml(self, command: str) -> str:
-        """Send one FLEXML command and return FLEXML_REPLY."""
+    async def async_send_flexml(self, command: str | Callable[[], str]) -> str:
+        """Send one FLEXML command and return FLEXML_REPLY.
+
+        ``command`` may be a function that builds the command; it is called
+        only when the command goes out, after any wait for the transport, for
+        a command that carries the current time.
+        """
         await self.async_ensure_connected()
 
         async with self._command_lock:
@@ -1263,6 +1268,9 @@ class FlexCClient:
                 raise FlexCConnectionError(
                     "No valid FlexC command context is available"
                 )
+
+            if callable(command):
+                command = command()
 
             loop = asyncio.get_running_loop()
             pending: asyncio.Future[str] = loop.create_future()

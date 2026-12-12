@@ -1,6 +1,7 @@
 """Panel clock: offset sensor, CMD_SET_CLOCK and the set_clock service."""
 
 from datetime import datetime
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
 
@@ -89,8 +90,17 @@ def _coordinator(send=None, summary=None) -> MagicMock:
     coordinator.state = SpcState()
     coordinator._client_operation_lock = __import__("asyncio").Lock()
     coordinator.client.async_ensure_connected = AsyncMock()
-    coordinator.client.async_send_flexml = (
-        AsyncMock(return_value=OK) if send is None else send
+    inner = AsyncMock(return_value=OK) if send is None else send
+    coordinator.sent = []
+
+    async def send_flexml(command):
+        # Build the command when it goes out, as the FlexC client does.
+        coordinator.sent.append(command() if callable(command) else command)
+        return await inner(command)
+
+    coordinator.client.async_send_flexml = AsyncMock(side_effect=send_flexml)
+    coordinator._set_clock_command = partial(
+        SpcFlexCCoordinator._set_clock_command, coordinator
     )
     coordinator.client.async_recover_session = AsyncMock()
     coordinator.client.command_username = "user"
@@ -116,7 +126,7 @@ async def test_set_clock_sends_once_and_reads_the_clock_back() -> None:
     coordinator = _coordinator()
     assert await _set(coordinator) == 1
     coordinator.client.async_send_flexml.assert_awaited_once()
-    assert "12000011122026" in coordinator.client.async_send_flexml.call_args.args[0]
+    assert "12000011122026" in coordinator.sent[-1]
     coordinator.client.async_get_panel_summary.assert_awaited_once()
     assert coordinator.state.panel.clock_offset == 1
     coordinator.async_update_listeners.assert_called_once()
@@ -186,6 +196,7 @@ async def test_set_clock_service_returns_offset_and_explains_failures() -> None:
         (FlexMLReplyError("refused", code="65"), "set_clock_not_permitted"),
         (FlexMLReplyError("refused", code="12"), "set_clock_failed"),
         (ClockNotConfirmed(4), "set_clock_not_confirmed"),
+        (ClockNotConfirmed(None), "set_clock_not_read_back"),
         (FlexCConnectionError("gone"), "set_clock_failed"),
     ):
         coordinator.async_set_panel_clock = AsyncMock(side_effect=error)
@@ -248,7 +259,7 @@ async def test_clock_is_set_automatically_above_the_limit() -> None:
     coordinator = _auto(-4)
     await _keep(coordinator)
     coordinator.client.async_send_flexml.assert_awaited_once()
-    assert "12000011122026" in coordinator.client.async_send_flexml.call_args.args[0]
+    assert "12000011122026" in coordinator.sent[-1]
     # The next update reads the real clock; nothing assumed meanwhile.
     assert coordinator.state.panel.clock_offset == -4
 
@@ -292,28 +303,80 @@ async def test_clock_refused_by_the_panel_is_not_asked_again() -> None:
 
 
 @pytest.mark.asyncio
-async def test_clock_timeout_recovers_the_session_without_repeating() -> None:
-    coordinator = _auto(30, send=AsyncMock(side_effect=FlexCCommandTimeout("slow")))
-    await _keep(coordinator)
+@pytest.mark.parametrize(
+    "error", [FlexCCommandTimeout("slow"), FlexCConnectionError("lost")]
+)
+async def test_clock_transport_failure_is_logged_not_raised(error) -> None:
+    """Optional: no session recovery here, no repeat, and the update goes on."""
+    coordinator = _auto(30, send=AsyncMock(side_effect=error))
+    with patch(
+        "custom_components.spc_flexc.coordinator.time.monotonic", return_value=1000.0
+    ):
+        assert (
+            await SpcFlexCCoordinator._async_keep_clock_in_sync_locked(coordinator)
+            is False
+        )
     coordinator.client.async_send_flexml.assert_awaited_once()
-    coordinator.client.async_recover_session.assert_awaited_once()
+    coordinator.client.async_recover_session.assert_not_awaited()
+    await _keep(coordinator, monotonic=1000.0 + 60)
+    coordinator.client.async_send_flexml.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_clock_connection_error_does_not_fail_the_panel_update() -> None:
-    coordinator = _auto(30, send=AsyncMock(side_effect=FlexCConnectionError("lost")))
-    await _keep(coordinator)
+@pytest.mark.parametrize("code", ["17", "65", "103"])
+async def test_clock_not_available_codes_stop_the_automatic_setting(code) -> None:
+    coordinator = _auto(
+        30, send=AsyncMock(side_effect=FlexMLReplyError("no", code=code))
+    )
+    await _keep(coordinator, monotonic=1000.0)
+    await _keep(coordinator, monotonic=1000.0 + 7200)
     coordinator.client.async_send_flexml.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_clock_failed_session_recovery_does_not_fail_the_panel_update() -> None:
-    coordinator = _auto(30, send=AsyncMock(side_effect=FlexCCommandTimeout("slow")))
+async def test_successful_manual_set_resumes_the_automatic_setting() -> None:
+    coordinator = _auto(30)
+    coordinator._clock_sync_refused = True
+    await _set(coordinator)
+    assert coordinator._clock_sync_refused is False
+
+
+@pytest.mark.asyncio
+async def test_clock_time_is_taken_when_the_command_goes_out() -> None:
+    """A wait for the transport must not make the time sent late."""
+    coordinator = _coordinator()
+    later = datetime(2026, 12, 11, 12, 0, 7, tzinfo=STOCKHOLM)
+    build = SpcFlexCCoordinator._set_clock_command(coordinator, sent := [])
+    with patch(
+        "custom_components.spc_flexc.coordinator.dt_util.now", return_value=later
+    ):
+        command = build()
+    assert '<CMD_SET_CLOCK TIME="12000711122026" />' in command
+    assert sent == [later]
+
+
+@pytest.mark.asyncio
+async def test_manual_set_without_reply_and_failed_recovery_still_reads_back() -> None:
+    coordinator = _coordinator(send=AsyncMock(side_effect=FlexCCommandTimeout("slow")))
     coordinator.client.async_recover_session = AsyncMock(
         side_effect=FlexCConnectionError("lost")
     )
-    await _keep(coordinator)
-    coordinator.client.async_recover_session.assert_awaited_once()
+    with pytest.raises(ClockNotConfirmed) as err:
+        await _set(coordinator)
+    assert err.value.offset == 1
+    coordinator.client.async_get_panel_summary.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_manual_set_session_change_is_unconfirmed_and_read_back() -> None:
+    coordinator = _coordinator(
+        send=AsyncMock(side_effect=FlexCConnectionError("session changed"))
+    )
+    with pytest.raises(ClockNotConfirmed) as err:
+        await _set(coordinator)
+    assert err.value.offset == 1
+    coordinator.client.async_recover_session.assert_not_awaited()
+    coordinator.client.async_send_flexml.assert_awaited_once()
 
 
 @pytest.mark.asyncio

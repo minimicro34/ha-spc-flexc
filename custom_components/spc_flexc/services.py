@@ -130,6 +130,11 @@ async def _async_set_clock(hass: HomeAssistant, call: ServiceCall) -> ServiceRes
     try:
         offset = await coordinator.async_set_panel_clock()
     except ClockNotConfirmed as err:
+        if err.offset is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="set_clock_not_read_back",
+            ) from err
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="set_clock_not_confirmed",

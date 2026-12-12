@@ -204,6 +204,9 @@
     },
     "set_clock_not_confirmed": {
       "message": "The panel did not confirm the clock change. The command was not repeated; the clock offset read afterwards is {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "The panel did not confirm the clock change, and the clock could not be read back. The command was not repeated; check the Clock offset sensor after the next panel update."
     }
   },
   "options": {

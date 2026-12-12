@@ -168,6 +168,9 @@
     },
     "set_clock_not_confirmed": {
       "message": "La centrale n'a pas confirmé le changement d'heure. La commande n'a pas été répétée ; le décalage relu ensuite est de {offset} s."
+    },
+    "set_clock_not_read_back": {
+      "message": "La centrale n'a pas confirmé le changement d'heure, et l'horloge n'a pas pu être relue. La commande n'a pas été répétée ; vérifiez le capteur Décalage de l'horloge après la prochaine mise à jour de la centrale."
     }
   },
   "options": {
