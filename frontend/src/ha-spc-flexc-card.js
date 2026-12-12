@@ -1,5 +1,8 @@
 const CARD_VERSION = "1.0.5";
 
+// One in-flight clock action per panel in this loaded dashboard page.
+const spcClockBusy = new Set();
+
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement("spc-flexc-card-editor");
@@ -48,6 +51,7 @@ class SpcFlexCCard extends HTMLElement {
     if (entityChanged) {
       // Invalidate any registry request started for the previous panel.
       this._scopeGeneration = (this._scopeGeneration || 0) + 1;
+      this._clockFeedback = null;
       this._diagnosticScope = null;
       this._diagnosticScopeForEntity = null;
       this._diagnosticScopeLoading = false;
@@ -59,6 +63,11 @@ class SpcFlexCCard extends HTMLElement {
   }
 
   set hass(hass) {
+    if (this._hass?.user?.id !== hass?.user?.id ||
+        this._hass?.user?.is_admin !== hass?.user?.is_admin) {
+      this._clockFeedback = null;
+      this._clockUserGeneration = (this._clockUserGeneration || 0) + 1;
+    }
     this._hass = hass;
     this._reconcileLiveZoneStates();
     this._render();
@@ -1741,6 +1750,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderPanelClock(),
       this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
@@ -2227,6 +2237,129 @@ class SpcFlexCCard extends HTMLElement {
       ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
     }).format(value);
     return `${formatted} ${this._t("network.unit." + units[index])}`;
+  }
+
+  _clockContext() {
+    // Match registry IDs, never localized names or another panel.
+    const ids = this._panelEntityIds();
+    const registry = this._diagnosticScope;
+    const scope = registry?.selected?.config_entry_id;
+    if (!ids || !scope || registry.selected.platform !== "spc_flexc") {
+      return { scope: null, sensor: false, connected: false, offset: null };
+    }
+    const find = (domain, key) => Array.from(ids).find((id) => {
+      const entry = registry.entryMap?.get(id);
+      return id.startsWith(domain + ".") && entry?.config_entry_id === scope &&
+        entry.unique_id === `${scope}_${key}`;
+    });
+    const clockId = find("sensor", "clock_offset");
+    const connectionId = find("binary_sensor", "flexc_connection");
+    const connected = this._hass?.connected !== false &&
+      this._hass?.states?.[connectionId]?.state === "on";
+    const state = this._hass?.states?.[clockId]?.state;
+    const raw = typeof state === "string" && /^-?\d+(?:\.\d+)?$/.test(state.trim())
+      ? Number(state) : NaN;
+    return {
+      scope, sensor: Boolean(clockId), connected,
+      offset: connected && Number.isFinite(raw) ? raw : null,
+    };
+  }
+
+  _formatClockOffset(offset) {
+    return `${new Intl.NumberFormat(spcFlexCLanguage(this._hass), {
+      signDisplay: "exceptZero", maximumFractionDigits: 2,
+    }).format(offset)} s`;
+  }
+
+  _clockCanSet(context = this._clockContext()) {
+    return Boolean(
+      this._hass?.user?.is_admin === true && this._hass.user.id &&
+      this._config?.show_controls !== false && context.scope && context.connected &&
+      this._hass?.services?.spc_flexc?.set_clock &&
+      typeof this._hass.callWS === "function" && !spcClockBusy.has(context.scope)
+    );
+  }
+
+  _renderPanelClock() {
+    const context = this._clockContext();
+    const { scope, sensor, offset } = context;
+    const busy = spcClockBusy.has(scope);
+    const showControl = this._hass?.user?.is_admin === true &&
+      this._config?.show_controls !== false;
+    const feedback = this._clockFeedback;
+    const currentFeedback = feedback?.scope === scope &&
+      feedback.user === this._hass?.user?.id &&
+      feedback.generation === (this._scopeGeneration || 0) &&
+      feedback.userGeneration === (this._clockUserGeneration || 0);
+    const value = offset === null
+      ? this._t(scope && !sensor ? "system.entity_missing" : "system.state_unknown")
+      : this._formatClockOffset(offset);
+    const color = offset === null ? "muted" : Math.abs(offset) > 3 ? "warning" : "ok";
+    return `<div class="technical-section" data-technical-section="panel-clock">
+      <div class="technical-section-title">${this._t("clock.title")}</div>
+      ${this._technicalLine(this._t("clock.offset"), value, color)}
+      <div class="muted">${this._t("clock.note")}</div>
+      ${showControl ? `<div class="clock-action">
+        <button type="button" class="control-button clock-control"
+          data-spc-clock-set="${this._escapeHtml(scope || "")}"
+          ${this._clockCanSet(context) ? "" : "disabled"}>
+          <ha-icon icon="mdi:clock-sync-outline"></ha-icon>
+          <span>${this._t(busy ? "clock.busy" : "clock.sync")}</span>
+        </button>
+        ${!busy && !this._clockCanSet(context) ? `<div class="muted">${this._t("clock.unavailable")}</div>` : ""}
+        <div role="status" aria-live="polite">
+          ${!busy && currentFeedback
+            ? `<span class="${feedback.color}">${this._escapeHtml(this._t(feedback.key, feedback.variables))}</span>` : ""}
+        </div>
+      </div>` : ""}
+    </div>`;
+  }
+
+  async _setPanelClock(expectedScope) {
+    const context = this._clockContext();
+    const scope = context.scope;
+    if (expectedScope !== scope || !this._clockCanSet(context)) return;
+    const user = this._hass.user.id;
+    const generation = this._scopeGeneration || 0;
+    const userGeneration = this._clockUserGeneration || 0;
+    const panel = this._getAlarmEntity()?.attributes?.friendly_name || this._config.entity;
+    const stillCurrent = () => this._clockContext().scope === scope &&
+      this._hass?.user?.is_admin === true && this._hass.user.id === user &&
+      (this._scopeGeneration || 0) === generation &&
+      (this._clockUserGeneration || 0) === userGeneration;
+    // A clock write always needs confirmation, regardless of alarm settings.
+    if (!window.confirm(this._t("clock.confirm", { panel })) ||
+        !stillCurrent() || !this._clockCanSet()) return;
+
+    this._clockFeedback = null;
+    spcClockBusy.add(scope);
+    const report = (key, variables = {}, color = "warning") => {
+      if (stillCurrent()) {
+        this._clockFeedback = { scope, user, generation, userGeneration, key, variables, color };
+      }
+    };
+    try {
+      this._render();
+      // One explicit service call, never retry an uncertain command.
+      const result = await this._hass.callWS({
+        type: "call_service", domain: "spc_flexc", service: "set_clock",
+        service_data: { config_entry_id: scope }, return_response: true,
+      });
+      const offset = result?.response?.clock_offset;
+      if (typeof offset === "number" && Number.isFinite(offset)) {
+        report("clock.read_back", { offset: this._formatClockOffset(offset) },
+          Math.abs(offset) > 3 ? "warning" : "ok");
+      } else if (offset === null) {
+        report("clock.no_read_back");
+      } else {
+        report("clock.invalid");
+      }
+    } catch (error) {
+      report("clock.failed", { error: String(error?.message || error) });
+    } finally {
+      spcClockBusy.delete(scope);
+      if (this.isConnected !== false) this._render();
+    }
   }
 
   _renderEthernetCounters() {
@@ -3096,6 +3229,23 @@ class SpcFlexCCard extends HTMLElement {
           padding-top: 15px;
         }
 
+        .clock-action {
+          display: grid;
+          gap: 8px;
+          margin-top: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .clock-control {
+          flex-direction: row;
+          min-height: 44px;
+        }
+
+        .clock-control:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+
         .event-history-row {
           padding: 3px 0;
           line-height: 1.3;
@@ -3710,6 +3860,10 @@ class SpcFlexCCard extends HTMLElement {
           button.dataset.actionLabel || null
         );
       });
+    });
+
+    this.querySelectorAll("[data-spc-clock-set]").forEach((button) => {
+      button.addEventListener("click", () => this._setPanelClock(button.dataset.spcClockSet));
     });
 
     this.querySelectorAll("[data-door-entity]").forEach((button) => {

@@ -791,3 +791,181 @@ test("Ethernet formatting preserves unknown units and rejects invalid numeric st
   assert.equal(format("rx_bytes", "12", ""), "12");
   assert.equal(format("rx_packets", "12", "custom"), "12 custom");
 });
+
+function clockFixture(options = {}) {
+  const Card = options.Card || cardClass({ window: {
+    customCards: [], confirm: options.confirm || (() => true),
+  } });
+  const card = new Card();
+  const scope = options.scope || "panel-a";
+  const alarm = "alarm_control_panel.test";
+  const sensor = "sensor.renamed_clock";
+  const connection = "binary_sensor.renamed_link";
+  const entries = [
+    { entity_id: sensor, config_entry_id: scope, unique_id: scope + "_clock_offset" },
+    { entity_id: connection, config_entry_id: scope, unique_id: scope + "_flexc_connection" },
+    { entity_id: "sensor.other_panel", config_entry_id: "panel-b", unique_id: "panel-b_clock_offset" },
+  ];
+  card._config = { entity: alarm, show_controls: true, confirm_actions: false };
+  card._diagnosticScopeForEntity = alarm;
+  card._diagnosticScope = {
+    selected: { platform: "spc_flexc", config_entry_id: scope },
+    integrationEntityIds: new Set(entries.map(entry => entry.entity_id)),
+    entryMap: new Map(entries.map(entry => [entry.entity_id, entry])),
+  };
+  card._hass = {
+    user: { id: "admin", is_admin: true },
+    connected: true,
+    locale: { language: "en" },
+    services: { spc_flexc: { set_clock: {} } },
+    states: {
+      [alarm]: { state: "disarmed", attributes: { friendly_name: "Test panel" } },
+      [sensor]: { state: "-4" }, [connection]: { state: "on" },
+      "sensor.other_panel": { state: "900" },
+    },
+    callWS: options.callWS || (async () => ({ response: { clock_offset: 0 } })),
+  };
+  card._render = () => {};
+  return { card, scope, sensor, connection, alarm, Card };
+}
+
+test("clock diagnostics preserve signed offsets, zero and the three-second indication", () => {
+  const { card, sensor } = clockFixture();
+  for (const [state, expected, css] of [
+    ["-4", "-4 s", "warning"], ["4", "+4 s", "warning"],
+    ["-3", "-3 s", "ok"], ["3", "+3 s", "ok"], ["0", "0 s", "ok"],
+  ]) {
+    card._hass.states[sensor].state = state;
+    assert.ok(card._renderPanelClock().includes('technical-value ' + css + '">' + expected), state);
+  }
+  for (const state of ["unknown", "unavailable", "", "Infinity", "0x10", "NaN"]) {
+    card._hass.states[sensor].state = state;
+    assert.equal(card._clockContext().offset, null);
+    assert.match(card._renderPanelClock(), /State unavailable/);
+  }
+});
+
+test("clock sensor and connection are matched only to the selected registry entry", () => {
+  const { card, sensor, connection } = clockFixture();
+  assert.equal(card._clockContext().offset, -4);
+  card._diagnosticScope.entryMap.delete(sensor);
+  assert.equal(card._clockContext().offset, null);
+  assert.match(card._renderPanelClock(), /Entity not exposed/);
+  assert.equal(card._clockCanSet(), true);
+  card._hass.states[connection].state = "off";
+  assert.equal(card._clockCanSet(), false);
+  assert.match(card._renderPanelClock(), /disabled/);
+  card._diagnosticScopeForEntity = "alarm_control_panel.other";
+  assert.equal(card._clockContext().scope, null);
+  assert.equal(card._clockCanSet(), false);
+});
+
+test("clock rendering is read-only and controls require an administrator", async () => {
+  let calls = 0;
+  const { card, scope } = clockFixture({ callWS: async () => { calls++; } });
+  card._hass.user.is_admin = false;
+  assert.doesNotMatch(card._renderPanelClock(), /data-spc-clock-set/);
+  await card._setPanelClock(scope);
+  card._hass.user.is_admin = true;
+  card._config.show_controls = false;
+  assert.doesNotMatch(card._renderPanelClock(), /data-spc-clock-set/);
+  await card._setPanelClock(scope);
+  card._config.show_controls = true;
+  card._hass.services = {};
+  assert.equal(card._clockCanSet(), false);
+  await card._setPanelClock(scope);
+  assert.equal(calls, 0);
+});
+
+test("clock synchronization confirms even when other confirmations are disabled", async () => {
+  let confirmations = 0;
+  let calls = 0;
+  const { card, scope } = clockFixture({
+    confirm: (message) => { confirmations++; assert.match(message, /Test panel/); return false; },
+    callWS: async () => { calls++; },
+  });
+  await card._setPanelClock("panel-b");
+  await card._setPanelClock(scope);
+  assert.equal(confirmations, 1);
+  assert.equal(calls, 0);
+});
+
+test("clock action returns real read-back, locks duplicates and permits a later manual action", async () => {
+  let resolve;
+  const requests = [];
+  const { card, scope, Card } = clockFixture({ callWS: (request) => {
+    requests.push(JSON.parse(JSON.stringify(request)));
+    return new Promise(r => { resolve = r; });
+  } });
+  const other = clockFixture({ Card }).card;
+  const pending = card._setPanelClock(scope);
+  assert.equal(card._clockCanSet(), false);
+  assert.equal(other._clockCanSet(), false);
+  await card._setPanelClock(scope);
+  await other._setPanelClock(scope);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], {
+    type: "call_service", domain: "spc_flexc", service: "set_clock",
+    service_data: { config_entry_id: scope }, return_response: true,
+  });
+  resolve({ response: { clock_offset: -2 } });
+  await pending;
+  assert.match(card._renderPanelClock(), /Offset read back: -2 s/);
+  assert.equal(card._clockContext().offset, -4);
+  const next = card._setPanelClock(scope);
+  assert.equal(requests.length, 2);
+  resolve({ response: { clock_offset: 0 } });
+  await next;
+  assert.match(card._renderPanelClock(), /Offset read back: 0 s/);
+});
+
+test("clock errors, missing read-back and malformed responses never retry or claim success", async () => {
+  let calls = 0;
+  const { card, scope } = clockFixture();
+  for (const [handler, pattern] of [
+    [async () => { throw new Error("<timeout>"); }, /Synchronization not confirmed: &lt;timeout&gt;/],
+    [async () => ({ response: { clock_offset: null } }), /could not be read back/],
+    [async () => ({ response: {} }), /Unexpected response/],
+  ]) {
+    card._hass.callWS = async () => { calls++; return handler(); };
+    await card._setPanelClock(scope);
+    assert.match(card._renderPanelClock(), pattern);
+    assert.doesNotMatch(card._renderPanelClock(), /Offset read back:/);
+    assert.equal(card._clockCanSet(), true);
+  }
+  assert.equal(calls, 3);
+});
+
+test("clock feedback is discarded when panel or user changes during a command", async () => {
+  let resolve;
+  const { card, scope } = clockFixture({ callWS: () => new Promise(r => { resolve = r; }) });
+  const first = card._setPanelClock(scope);
+  card._scopeGeneration = 1;
+  resolve({ response: { clock_offset: 0 } });
+  await first;
+  assert.equal(card._clockFeedback, null);
+  const second = card._setPanelClock(scope);
+  card._hass.user = { id: "viewer", is_admin: false };
+  resolve({ response: { clock_offset: 1 } });
+  await second;
+  assert.equal(card._clockFeedback, null);
+  assert.doesNotMatch(card._renderPanelClock(), /data-spc-clock-set|Offset read back:/);
+});
+
+test("clock diagnostics use all five card languages and preserve German terminology", () => {
+  const { card } = clockFixture();
+  for (const [language, title, offset] of [
+    ["en", "Panel clock", "Clock offset"],
+    ["fr", "Horloge de la centrale", "Décalage de l’horloge"],
+    ["it", "Orologio della centrale", "Scostamento orologio"],
+    ["sv", "Centralapparatens klocka", "Tidsavvikelse"],
+    ["de-DE", "Uhr der Zentrale", "Zeitverschiebung"],
+  ]) {
+    card._hass.locale.language = language;
+    const html = card._renderPanelClock();
+    assert.ok(html.includes(title), language);
+    assert.ok(html.includes(offset), language);
+    assert.doesNotMatch(html, /clock\.(title|offset|note|sync)/);
+    assert.ok(!card._t("clock.confirm", { panel: "Test" }).includes("{panel}"));
+  }
+});

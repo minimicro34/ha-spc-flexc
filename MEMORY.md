@@ -100,6 +100,10 @@ Real-panel validation remains necessary for hardware-dependent behavior and secu
 
 Before the planned v1.2.0 stable release, obtain real-panel validation of the new door position, exit button and last-access entities, including state consistency after FlexC reconnection. Verify granted and denied access events where supported. Automated regression tests do not establish physical hardware behavior. The two provisional German labels and the separate event-localization project are not release blockers.
 
+## Panel clock validation
+
+The clock offset is the panel's local wall-clock time minus Home Assistant's local time; it is diagnostic and not a security fault. Automatic correction is explicitly opt-in. The manual clock action is administrator-only, sends one command and reports real read-back or uncertainty; the card must use the selected configuration entry, always confirm, prevent duplicate in-flight requests and never retry or assume success. The card must not enable automatic correction or generate additional polling. The contributor reported real-panel validation on SPC4300 firmware 3.14.1 in [PR #57](https://github.com/minimicro34/ha-spc-flexc/pull/57). Independent validation on firmware 3.16.1 and other models remains necessary; panel-local DST behavior and NTP support on other firmware are unconfirmed. Verify physical door behavior and clock synchronization before the planned stable release. Keep issue #52 open pending real-world feedback.
+
 ## Dedicated hardware test environment
 
 A dedicated SPC hardware test environment is planned, separate from the maintainer's production security installation. Configuration-write experiments, failure recovery scenarios and hardware-dependent regression testing should be performed on this dedicated environment. Its availability and supported hardware must be verified before claiming any test results.

@@ -1,4 +1,7 @@
-const CARD_VERSION = "1.1.9";
+const CARD_VERSION = "1.1.10";
+
+// One in-flight clock action per panel in this loaded dashboard page.
+const spcClockBusy = new Set();
 
 class SpcFlexCCard extends HTMLElement {
   static getConfigElement() {
@@ -48,6 +51,7 @@ class SpcFlexCCard extends HTMLElement {
     if (entityChanged) {
       // Invalidate any registry request started for the previous panel.
       this._scopeGeneration = (this._scopeGeneration || 0) + 1;
+      this._clockFeedback = null;
       this._diagnosticScope = null;
       this._diagnosticScopeForEntity = null;
       this._diagnosticScopeLoading = false;
@@ -59,6 +63,11 @@ class SpcFlexCCard extends HTMLElement {
   }
 
   set hass(hass) {
+    if (this._hass?.user?.id !== hass?.user?.id ||
+        this._hass?.user?.is_admin !== hass?.user?.is_admin) {
+      this._clockFeedback = null;
+      this._clockUserGeneration = (this._clockUserGeneration || 0) + 1;
+    }
     this._hass = hass;
     this._reconcileLiveZoneStates();
     this._render();
@@ -1741,6 +1750,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderPanelClock(),
       this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
@@ -2227,6 +2237,129 @@ class SpcFlexCCard extends HTMLElement {
       ...(value > 0 && value < 0.01 ? { maximumSignificantDigits: 2 } : {}),
     }).format(value);
     return `${formatted} ${this._t("network.unit." + units[index])}`;
+  }
+
+  _clockContext() {
+    // Match registry IDs, never localized names or another panel.
+    const ids = this._panelEntityIds();
+    const registry = this._diagnosticScope;
+    const scope = registry?.selected?.config_entry_id;
+    if (!ids || !scope || registry.selected.platform !== "spc_flexc") {
+      return { scope: null, sensor: false, connected: false, offset: null };
+    }
+    const find = (domain, key) => Array.from(ids).find((id) => {
+      const entry = registry.entryMap?.get(id);
+      return id.startsWith(domain + ".") && entry?.config_entry_id === scope &&
+        entry.unique_id === `${scope}_${key}`;
+    });
+    const clockId = find("sensor", "clock_offset");
+    const connectionId = find("binary_sensor", "flexc_connection");
+    const connected = this._hass?.connected !== false &&
+      this._hass?.states?.[connectionId]?.state === "on";
+    const state = this._hass?.states?.[clockId]?.state;
+    const raw = typeof state === "string" && /^-?\d+(?:\.\d+)?$/.test(state.trim())
+      ? Number(state) : NaN;
+    return {
+      scope, sensor: Boolean(clockId), connected,
+      offset: connected && Number.isFinite(raw) ? raw : null,
+    };
+  }
+
+  _formatClockOffset(offset) {
+    return `${new Intl.NumberFormat(spcFlexCLanguage(this._hass), {
+      signDisplay: "exceptZero", maximumFractionDigits: 2,
+    }).format(offset)} s`;
+  }
+
+  _clockCanSet(context = this._clockContext()) {
+    return Boolean(
+      this._hass?.user?.is_admin === true && this._hass.user.id &&
+      this._config?.show_controls !== false && context.scope && context.connected &&
+      this._hass?.services?.spc_flexc?.set_clock &&
+      typeof this._hass.callWS === "function" && !spcClockBusy.has(context.scope)
+    );
+  }
+
+  _renderPanelClock() {
+    const context = this._clockContext();
+    const { scope, sensor, offset } = context;
+    const busy = spcClockBusy.has(scope);
+    const showControl = this._hass?.user?.is_admin === true &&
+      this._config?.show_controls !== false;
+    const feedback = this._clockFeedback;
+    const currentFeedback = feedback?.scope === scope &&
+      feedback.user === this._hass?.user?.id &&
+      feedback.generation === (this._scopeGeneration || 0) &&
+      feedback.userGeneration === (this._clockUserGeneration || 0);
+    const value = offset === null
+      ? this._t(scope && !sensor ? "system.entity_missing" : "system.state_unknown")
+      : this._formatClockOffset(offset);
+    const color = offset === null ? "muted" : Math.abs(offset) > 3 ? "warning" : "ok";
+    return `<div class="technical-section" data-technical-section="panel-clock">
+      <div class="technical-section-title">${this._t("clock.title")}</div>
+      ${this._technicalLine(this._t("clock.offset"), value, color)}
+      <div class="muted">${this._t("clock.note")}</div>
+      ${showControl ? `<div class="clock-action">
+        <button type="button" class="control-button clock-control"
+          data-spc-clock-set="${this._escapeHtml(scope || "")}"
+          ${this._clockCanSet(context) ? "" : "disabled"}>
+          <ha-icon icon="mdi:clock-sync-outline"></ha-icon>
+          <span>${this._t(busy ? "clock.busy" : "clock.sync")}</span>
+        </button>
+        ${!busy && !this._clockCanSet(context) ? `<div class="muted">${this._t("clock.unavailable")}</div>` : ""}
+        <div role="status" aria-live="polite">
+          ${!busy && currentFeedback
+            ? `<span class="${feedback.color}">${this._escapeHtml(this._t(feedback.key, feedback.variables))}</span>` : ""}
+        </div>
+      </div>` : ""}
+    </div>`;
+  }
+
+  async _setPanelClock(expectedScope) {
+    const context = this._clockContext();
+    const scope = context.scope;
+    if (expectedScope !== scope || !this._clockCanSet(context)) return;
+    const user = this._hass.user.id;
+    const generation = this._scopeGeneration || 0;
+    const userGeneration = this._clockUserGeneration || 0;
+    const panel = this._getAlarmEntity()?.attributes?.friendly_name || this._config.entity;
+    const stillCurrent = () => this._clockContext().scope === scope &&
+      this._hass?.user?.is_admin === true && this._hass.user.id === user &&
+      (this._scopeGeneration || 0) === generation &&
+      (this._clockUserGeneration || 0) === userGeneration;
+    // A clock write always needs confirmation, regardless of alarm settings.
+    if (!window.confirm(this._t("clock.confirm", { panel })) ||
+        !stillCurrent() || !this._clockCanSet()) return;
+
+    this._clockFeedback = null;
+    spcClockBusy.add(scope);
+    const report = (key, variables = {}, color = "warning") => {
+      if (stillCurrent()) {
+        this._clockFeedback = { scope, user, generation, userGeneration, key, variables, color };
+      }
+    };
+    try {
+      this._render();
+      // One explicit service call, never retry an uncertain command.
+      const result = await this._hass.callWS({
+        type: "call_service", domain: "spc_flexc", service: "set_clock",
+        service_data: { config_entry_id: scope }, return_response: true,
+      });
+      const offset = result?.response?.clock_offset;
+      if (typeof offset === "number" && Number.isFinite(offset)) {
+        report("clock.read_back", { offset: this._formatClockOffset(offset) },
+          Math.abs(offset) > 3 ? "warning" : "ok");
+      } else if (offset === null) {
+        report("clock.no_read_back");
+      } else {
+        report("clock.invalid");
+      }
+    } catch (error) {
+      report("clock.failed", { error: String(error?.message || error) });
+    } finally {
+      spcClockBusy.delete(scope);
+      if (this.isConnected !== false) this._render();
+    }
   }
 
   _renderEthernetCounters() {
@@ -3096,6 +3229,23 @@ class SpcFlexCCard extends HTMLElement {
           padding-top: 15px;
         }
 
+        .clock-action {
+          display: grid;
+          gap: 8px;
+          margin-top: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .clock-control {
+          flex-direction: row;
+          min-height: 44px;
+        }
+
+        .clock-control:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+
         .event-history-row {
           padding: 3px 0;
           line-height: 1.3;
@@ -3710,6 +3860,10 @@ class SpcFlexCCard extends HTMLElement {
           button.dataset.actionLabel || null
         );
       });
+    });
+
+    this.querySelectorAll("[data-spc-clock-set]").forEach((button) => {
+      button.addEventListener("click", () => this._setPanelClock(button.dataset.spcClockSet));
     });
 
     this.querySelectorAll("[data-door-entity]").forEach((button) => {
@@ -4825,6 +4979,17 @@ SpcFlexCCard.prototype._render = function () {
 
 const SPC_FLEXC_CARD_TRANSLATIONS = {
   fr: {
+    "clock.title": "Horloge de la centrale",
+    "clock.offset": "Décalage de l’horloge",
+    "clock.note": "Heure de la centrale moins heure de Home Assistant. Valeur positive : en avance ; négative : en retard. Un écart supérieur à 3 s est une indication de diagnostic, pas une alarme.",
+    "clock.sync": "Synchroniser l’horloge",
+    "clock.busy": "Synchronisation en cours…",
+    "clock.confirm": "Régler l’horloge de {panel} sur l’heure locale de Home Assistant ?",
+    "clock.unavailable": "La synchronisation horaire est actuellement indisponible.",
+    "clock.read_back": "Commande acceptée. Décalage relu : {offset}.",
+    "clock.no_read_back": "Commande acceptée, mais le décalage n’a pas pu être relu. Consultez le capteur après la prochaine mise à jour.",
+    "clock.invalid": "Réponse inattendue. Vérifiez l’horloge de la centrale avant de réessayer.",
+    "clock.failed": "Synchronisation non confirmée : {error}. La carte n’a pas répété la commande.",
     "network.unit.packet.one": "paquet",
     "network.unit.packet.other": "paquets",
     "network.unit.B": "o",
@@ -5116,6 +5281,17 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Les secteurs sont récupérés depuis l'entité d'alarme. Les détecteurs SPC sont découverts automatiquement parmi les binary_sensor possédant les attributs zone_id, area_id et spc_zone_type. Les diagnostics et informations techniques sont rattachés à la même intégration via les registres Home Assistant quand ceux-ci sont disponibles.",
   },
   en: {
+    "clock.title": "Panel clock",
+    "clock.offset": "Clock offset",
+    "clock.note": "Panel time minus Home Assistant time. Positive means ahead; negative means behind. More than 3 s is a diagnostic indication, not an alarm.",
+    "clock.sync": "Synchronize clock",
+    "clock.busy": "Synchronizing…",
+    "clock.confirm": "Set the clock of {panel} to Home Assistant’s local time?",
+    "clock.unavailable": "Clock synchronization is currently unavailable.",
+    "clock.read_back": "Clock command accepted. Offset read back: {offset}.",
+    "clock.no_read_back": "Clock command accepted, but the offset could not be read back. Check the sensor after the next update.",
+    "clock.invalid": "Unexpected response. Check the panel clock before retrying.",
+    "clock.failed": "Synchronization not confirmed: {error}. The card did not retry.",
     "network.unit.packet.one": "packet",
     "network.unit.packet.other": "packets",
     "network.unit.B": "B",
@@ -5407,6 +5583,17 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Areas are read from the alarm entity. SPC detectors are discovered automatically from binary_sensor entities exposing zone_id, area_id and spc_zone_type. Diagnostics and technical information are associated with the same integration through the Home Assistant registries when available.",
   },
   it: {
+    "clock.title": "Orologio della centrale",
+    "clock.offset": "Scostamento orologio",
+    "clock.note": "Ora della centrale meno ora di Home Assistant. Positivo: in anticipo; negativo: in ritardo. Uno scarto superiore a 3 s è un’indicazione diagnostica, non un allarme.",
+    "clock.sync": "Sincronizza orologio",
+    "clock.busy": "Sincronizzazione in corso…",
+    "clock.confirm": "Impostare l’orologio di {panel} sull’ora locale di Home Assistant?",
+    "clock.unavailable": "La sincronizzazione dell’orologio non è al momento disponibile.",
+    "clock.read_back": "Comando accettato. Scostamento riletto: {offset}.",
+    "clock.no_read_back": "Comando accettato, ma non è stato possibile rileggere lo scostamento. Controllare il sensore dopo il prossimo aggiornamento.",
+    "clock.invalid": "Risposta inattesa. Controllare l’orologio della centrale prima di riprovare.",
+    "clock.failed": "Sincronizzazione non confermata: {error}. La scheda non ha ripetuto il comando.",
     "network.unit.packet.one": "pacchetto",
     "network.unit.packet.other": "pacchetti",
     "network.unit.B": "B",
@@ -5698,6 +5885,17 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Le aree sono lette dall'entità allarme. I rilevatori SPC vengono rilevati automaticamente tra le entità binary_sensor con gli attributi zone_id, area_id e spc_zone_type. La diagnostica e le informazioni tecniche sono associate alla stessa integrazione tramite i registri di Home Assistant, quando disponibili.",
   },
   sv: {
+    "clock.title": "Centralapparatens klocka",
+    "clock.offset": "Tidsavvikelse",
+    "clock.note": "Centralapparatens tid minus Home Assistants tid. Positivt värde betyder före, negativt betyder efter. Mer än 3 s är en diagnostisk indikation, inte ett larm.",
+    "clock.sync": "Synkronisera klockan",
+    "clock.busy": "Synkroniserar…",
+    "clock.confirm": "Ställa klockan för {panel} till Home Assistants lokala tid?",
+    "clock.unavailable": "Klocksynkronisering är för närvarande inte tillgänglig.",
+    "clock.read_back": "Kommandot accepterades. Avläst tidsavvikelse: {offset}.",
+    "clock.no_read_back": "Kommandot accepterades, men tidsavvikelsen kunde inte läsas tillbaka. Kontrollera sensorn efter nästa uppdatering.",
+    "clock.invalid": "Oväntat svar. Kontrollera centralapparatens klocka innan du försöker igen.",
+    "clock.failed": "Synkroniseringen är inte bekräftad: {error}. Kortet upprepade inte kommandot.",
     "network.unit.packet.one": "paket",
     "network.unit.packet.other": "paket",
     "network.unit.B": "B",
@@ -5989,6 +6187,17 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "editor.help": "Områden läses från larmentiteten. SPC-detektorer upptäcks automatiskt bland binary_sensor-entiteter med attributen zone_id, area_id och spc_zone_type. Diagnostik och teknisk information kopplas till samma integration via Home Assistants register när dessa är tillgängliga.",
   },
   de: {
+    "clock.title": "Uhr der Zentrale",
+    "clock.offset": "Zeitverschiebung",
+    "clock.note": "Zeit der Zentrale minus Zeit von Home Assistant. Positiv: voraus; negativ: nachgehend. Mehr als 3 s sind ein Diagnosehinweis, kein Alarm.",
+    "clock.sync": "Uhr synchronisieren",
+    "clock.busy": "Synchronisierung läuft…",
+    "clock.confirm": "Die Uhr von {panel} auf die Ortszeit von Home Assistant einstellen?",
+    "clock.unavailable": "Die Uhrzeitsynchronisierung ist derzeit nicht verfügbar.",
+    "clock.read_back": "Befehl angenommen. Ausgelesene Zeitverschiebung: {offset}.",
+    "clock.no_read_back": "Befehl angenommen, aber die Zeitverschiebung konnte nicht erneut ausgelesen werden. Prüfen Sie den Sensor nach der nächsten Aktualisierung.",
+    "clock.invalid": "Unerwartete Antwort. Prüfen Sie die Uhr der Zentrale, bevor Sie es erneut versuchen.",
+    "clock.failed": "Synchronisierung nicht bestätigt: {error}. Die Karte hat den Befehl nicht wiederholt.",
     "network.unit.packet.one": "Paket",
     "network.unit.packet.other": "Pakete",
     "network.title": "Ethernet-Netzwerk",
