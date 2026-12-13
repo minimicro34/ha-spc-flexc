@@ -48,7 +48,7 @@ These commands have different purposes and should not be confused:
   checking, Python tests and bundled Lovelace card Node.js regression tests;
 - `make card-test` runs the standalone Node.js checks in `tests/test_lovelace_card.mjs`;
 - `make coverage` runs the test suite with coverage measurement and enforces
-  the repository minimum coverage threshold of 80%.
+  the repository minimum coverage threshold of 90%.
 
 `make check` does **not** run `make coverage`.
 
@@ -85,7 +85,7 @@ python -m pip install -r requirements_dev.txt
 For a specific Home Assistant version, install matching versions of both
 `homeassistant` and `pytest-homeassistant` alongside the development requirements.
 
-The independent **Home Assistant compatibility** workflow runs daily according to the schedule defined in `.github/workflows/compatibility.yml`, manually and on applicable pull requests, testing Stable, Previous, Beta, fixed Minimum (Home Assistant 2026.11.0) and conditional Baseline when matching environments are available. Scheduled tests may be skipped if the same environment and commit have already passed. See the [generated compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for tested commits, exact versions, statuses, test counts and informative coverage. NOT TESTED and SKIPPED are not new successful validations. Normal CI, its 80% coverage gate, HACS and Hassfest remain authoritative. The compatibility workflow does not publish releases.
+The independent **Home Assistant compatibility** workflow runs daily according to the schedule defined in `.github/workflows/compatibility.yml`, manually and on applicable pull requests, testing Stable, Previous, Beta, fixed Minimum (Home Assistant 2026.11.0) and conditional Baseline when matching environments are available. Scheduled tests may be skipped if the same environment and commit have already passed. See the [generated compatibility report](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for tested commits, exact versions, statuses, test counts and informative coverage. NOT TESTED and SKIPPED are not new successful validations. Normal CI, its 90% coverage gate, HACS and Hassfest remain authoritative. The compatibility workflow does not publish releases.
 
 ## Bundled SPC FlexC Card development
 

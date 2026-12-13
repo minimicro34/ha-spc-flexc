@@ -790,7 +790,7 @@ make coverage
 git diff --check
 ```
 
-The coverage gate is 80%. Current test results and release-specific validation are documented in [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/minimicro34/ha-spc-flexc/releases). ATP account auto-assignment with account `0` remains pending independent validation across SPC firmware versions.
+The coverage gate is 90%. Current test results and release-specific validation are documented in [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/minimicro34/ha-spc-flexc/releases). ATP account auto-assignment with account `0` remains pending independent validation across SPC firmware versions.
 
 ---
 

@@ -58,7 +58,7 @@ make check
 make coverage
 ```
 
-The minimum Python coverage threshold is 80%.
+The minimum Python coverage threshold is 90%.
 
 For frontend changes, also follow the build and validation procedure in `CONTRIBUTING.md`.
 
