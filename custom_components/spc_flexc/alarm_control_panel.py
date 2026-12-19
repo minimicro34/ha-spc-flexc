@@ -512,6 +512,12 @@ class SpcPanelAlarmControlPanel(
         if all(mode == MODE_SET for mode in modes):
             return AlarmControlPanelState.ARMED_AWAY
 
+        if all(mode == MODE_PARTSET_A for mode in modes):
+            return AlarmControlPanelState.ARMED_HOME
+
+        if all(mode == MODE_PARTSET_B for mode in modes):
+            return AlarmControlPanelState.ARMED_NIGHT
+
         # Home Assistant has no aggregate "mixed" alarm state. Do not report
         # ARMED_AWAY when only some areas are armed. Consumers can use the
         # explicit arming_summary attribute below.
