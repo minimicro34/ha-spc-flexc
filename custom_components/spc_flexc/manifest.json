@@ -4,6 +4,9 @@
   "after_dependencies": [
     "lovelace"
   ],
+  "categories": [
+    "security_safety.alarm_systems"
+  ],
   "codeowners": [
     "@minimicro34"
   ],
