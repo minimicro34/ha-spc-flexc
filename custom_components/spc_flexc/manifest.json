@@ -4,6 +4,9 @@
   "after_dependencies": [
     "lovelace"
   ],
+  "categories": [
+    "security_safety.alarm_systems"
+  ],
   "codeowners": [
     "@minimicro34"
   ],
@@ -17,8 +20,5 @@
   "requirements": [
     "pycryptodome>=3.20.0"
   ],
-  "version": "1.1.11-beta.14",
-  "categories": [
-    "security_safety.alarm_systems"
-  ]
+  "version": "1.1.11-beta.14"
 }
