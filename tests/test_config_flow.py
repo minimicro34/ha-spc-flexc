@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
@@ -11,6 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.spc_flexc.const import (
     CONF_COMMAND_PASSWORD,
     CONF_COMMAND_USERNAME,
+    CONF_CUSTOM_IV,
     CONF_KEY,
     CONF_PORT,
     DOMAIN,
@@ -225,3 +227,104 @@ async def test_options_reject_invalid_aliases(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_aliases"}
     assert entry.options == {}
+
+
+@pytest.mark.parametrize("value", ["", "AB" * 16])
+async def test_user_flow_custom_iv(hass: HomeAssistant, value: str) -> None:
+    """A blank IV preserves defaults; a valid IV is normalized and saved."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    fields = {str(key): val for key, val in result["data_schema"].schema.items()}
+    assert fields["advanced"].options["collapsed"] is True
+
+    with patch(
+        "custom_components.spc_flexc.async_setup_entry",
+        new=AsyncMock(return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**OLD_DATA, "advanced": {CONF_CUSTOM_IV: value}}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    expected = {**OLD_DATA, CONF_CUSTOM_IV: value.lower()} if value else OLD_DATA
+    assert result["data"] == expected
+
+
+@pytest.mark.parametrize("value", ["a" * 31, "z" * 32, "a" * 33, "a " * 16])
+async def test_user_flow_invalid_iv(hass: HomeAssistant, value: str) -> None:
+    """Malformed inputs cannot create a config entry."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**OLD_DATA, "advanced": {CONF_CUSTOM_IV: value}}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_iv"}
+
+
+@pytest.mark.parametrize(
+    ("advanced", "expected_iv"),
+    [
+        (None, "ab" * 16),
+        ({CONF_CUSTOM_IV: "CD" * 16}, "cd" * 16),
+        ({CONF_CUSTOM_IV: ""}, None),
+        ({}, None),
+    ],
+)
+async def test_reconfigure_custom_iv(
+    hass: HomeAssistant, advanced: dict | None, expected_iv: str | None
+) -> None:
+    """Preserve, replace or remove a custom IV without losing entry identity."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**OLD_DATA, CONF_CUSTOM_IV: "ab" * 16},
+        unique_id="SPC12345678",
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    fields = {str(key): val for key, val in result["data_schema"].schema.items()}
+    iv_field = next(iter(fields["advanced"].schema.schema))
+    assert iv_field.description["suggested_value"] == "ab" * 16
+
+    submitted = dict(NEW_DATA)
+    if advanced is not None:
+        submitted["advanced"] = advanced
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], submitted
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    expected = dict(NEW_DATA)
+    if expected_iv:
+        expected[CONF_CUSTOM_IV] = expected_iv
+    assert entry.data == expected
+    assert entry.unique_id == "SPC12345678"
+
+
+async def test_reconfigure_invalid_iv(hass: HomeAssistant) -> None:
+    """A bad IV does not replace valid existing connection settings."""
+    data = {**OLD_DATA, CONF_CUSTOM_IV: "ab" * 16}
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**NEW_DATA, "advanced": {CONF_CUSTOM_IV: "invalid"}}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_iv"}
+    assert entry.data == data

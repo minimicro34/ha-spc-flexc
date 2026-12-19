@@ -10,6 +10,17 @@
           "encryption_key": "AES-256-Schlüssel",
           "command_username": "Befehlsbenutzername",
           "command_password": "Befehlspasswort"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweiterte Einstellungen",
+            "data": {
+              "custom_iv": "Benutzerdefinierter Verschlüsselungs-IV (optional)"
+            },
+            "data_description": {
+              "custom_iv": "Geben Sie genau 32 Hexadezimalzeichen (16 Byte) ein, nur wenn Ihre Zentrale einen benutzerdefinierten Initialisierungsvektor benötigt. Für die automatische Erkennung leer lassen. Halten Sie diesen Wert vertraulich."
+            }
+          }
         }
       },
       "reconfigure": {
@@ -21,8 +32,22 @@
           "encryption_key": "AES-256-Schlüssel",
           "command_username": "Befehlsbenutzername",
           "command_password": "Befehlspasswort"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweiterte Einstellungen",
+            "data": {
+              "custom_iv": "Benutzerdefinierter Verschlüsselungs-IV (optional)"
+            },
+            "data_description": {
+              "custom_iv": "Geben Sie genau 32 Hexadezimalzeichen (16 Byte) ein, nur wenn Ihre Zentrale einen benutzerdefinierten Initialisierungsvektor benötigt. Für die automatische Erkennung leer lassen. Halten Sie diesen Wert vertraulich."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "invalid_iv": "Der benutzerdefinierte IV muss genau 32 Hexadezimalzeichen enthalten."
     }
   },
   "entity": {

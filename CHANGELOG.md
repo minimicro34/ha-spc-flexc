@@ -4,6 +4,24 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Optional custom encryption IV in a collapsed advanced section during initial setup and reconfiguration. Existing automatic IV detection remains the default; the additional candidate is only selected after the existing SHA-1 validation succeeds.
+
+### Fixed
+
+- Report homogeneous Part Set A and Part Set B area states consistently in the global alarm entity, while preserving mixed and unknown states.
+
+### Tests
+
+- Cover optional IV configuration, validation, removal, candidate selection and rejection of invalid frames using synthetic values, plus global partial arming regression cases.
+
+### Known limitations
+
+- Custom IV compatibility with affected panels still requires real-panel validation.
+
 ## [1.1.11-beta.13] - 2026-12-12
 
 ### Version

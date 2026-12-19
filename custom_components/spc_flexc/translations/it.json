@@ -10,6 +10,17 @@
           "encryption_key": "Chiave AES-256",
           "command_username": "Nome utente comandi",
           "command_password": "Password comandi"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Impostazioni avanzate",
+            "data": {
+              "custom_iv": "IV di cifratura personalizzato (facoltativo)"
+            },
+            "data_description": {
+              "custom_iv": "Inserisci esattamente 32 caratteri esadecimali (16 byte), solo se la centrale richiede un vettore di inizializzazione personalizzato. Lascia vuoto per il rilevamento automatico. Mantieni questo valore riservato."
+            }
+          }
         }
       },
       "reconfigure": {
@@ -21,8 +32,22 @@
           "encryption_key": "Chiave AES-256",
           "command_username": "Nome utente comandi",
           "command_password": "Password comandi"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Impostazioni avanzate",
+            "data": {
+              "custom_iv": "IV di cifratura personalizzato (facoltativo)"
+            },
+            "data_description": {
+              "custom_iv": "Inserisci esattamente 32 caratteri esadecimali (16 byte), solo se la centrale richiede un vettore di inizializzazione personalizzato. Lascia vuoto per il rilevamento automatico. Mantieni questo valore riservato."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "invalid_iv": "L’IV personalizzato deve contenere esattamente 32 caratteri esadecimali."
     }
   },
   "entity": {

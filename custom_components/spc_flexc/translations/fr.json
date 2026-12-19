@@ -10,6 +10,17 @@
           "encryption_key": "Clé de chiffrement AES-256",
           "command_username": "Nom d’utilisateur pour commandes",
           "command_password": "Mot de passe de commande"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Paramètres avancés",
+            "data": {
+              "custom_iv": "IV de chiffrement personnalisé (facultatif)"
+            },
+            "data_description": {
+              "custom_iv": "Saisissez exactement 32 caractères hexadécimaux (16 octets), uniquement si votre centrale nécessite un vecteur d’initialisation personnalisé. Laissez vide pour la détection automatique. Gardez cette valeur confidentielle."
+            }
+          }
         }
       },
       "reconfigure": {
@@ -21,8 +32,22 @@
           "encryption_key": "Clé de chiffrement AES-256",
           "command_username": "Nom d’utilisateur pour commandes",
           "command_password": "Mot de passe de commande"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Paramètres avancés",
+            "data": {
+              "custom_iv": "IV de chiffrement personnalisé (facultatif)"
+            },
+            "data_description": {
+              "custom_iv": "Saisissez exactement 32 caractères hexadécimaux (16 octets), uniquement si votre centrale nécessite un vecteur d’initialisation personnalisé. Laissez vide pour la détection automatique. Gardez cette valeur confidentielle."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "invalid_iv": "L’IV personnalisé doit contenir exactement 32 caractères hexadécimaux."
     }
   },
   "entity": {
