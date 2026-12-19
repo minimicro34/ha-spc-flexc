@@ -433,7 +433,7 @@ def test_bell_flags_do_not_trigger_without_intrusion_event() -> None:
     area_entity = SpcAreaAlarmControlPanel(coordinator, 1)
     panel_entity = SpcPanelAlarmControlPanel(coordinator)
     assert area_entity.alarm_state == AlarmControlPanelState.ARMED_HOME
-    assert panel_entity.alarm_state is None
+    assert panel_entity.alarm_state == AlarmControlPanelState.ARMED_HOME
     area.alarm_event_active = True
     assert area_entity.alarm_state == AlarmControlPanelState.TRIGGERED
     assert panel_entity.alarm_state == AlarmControlPanelState.TRIGGERED
