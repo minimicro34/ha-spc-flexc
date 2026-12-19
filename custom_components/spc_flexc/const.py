@@ -19,6 +19,7 @@ DEFAULT_PANEL_INTERVAL = 60.0
 
 CONF_PORT = "port"
 CONF_KEY = "encryption_key"
+CONF_CUSTOM_IV = "custom_iv"
 CONF_COMMAND_USERNAME = "command_username"
 CONF_COMMAND_PASSWORD = "command_password"
 CONF_USER_ALIASES = "user_aliases"

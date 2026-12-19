@@ -10,6 +10,17 @@
           "encryption_key": "AES-256 key",
           "command_username": "Command username",
           "command_password": "Command password"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced settings",
+            "data": {
+              "custom_iv": "Custom encryption IV (optional)"
+            },
+            "data_description": {
+              "custom_iv": "Enter exactly 32 hexadecimal characters (16 bytes), only if your panel requires a custom initialization vector. Leave blank for automatic detection. Keep this value private."
+            }
+          }
         }
       },
       "reconfigure": {
@@ -21,8 +32,22 @@
           "encryption_key": "AES-256 key",
           "command_username": "Command username",
           "command_password": "Command password"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced settings",
+            "data": {
+              "custom_iv": "Custom encryption IV (optional)"
+            },
+            "data_description": {
+              "custom_iv": "Enter exactly 32 hexadecimal characters (16 bytes), only if your panel requires a custom initialization vector. Leave blank for automatic detection. Keep this value private."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "invalid_iv": "The custom IV must contain exactly 32 hexadecimal characters."
     }
   },
   "entity": {

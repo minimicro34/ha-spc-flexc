@@ -42,6 +42,8 @@ Use generic device identification when reliable identification is unavailable.
 
 Maintain a clear distinction between implemented support, automated regression coverage and real-panel validation.
 
+An optional, locally configured custom IV may extend the existing automatic AES-CBC IV candidate list. Keep the two existing variants first, validate the full existing SHA-1 check before selecting a candidate, and repeat selection on each TCP session. Never infer a new universal variant from an individual panel, log its value or publish it in diagnostics. Compatibility beyond the previously validated variants remains dependent on real-panel tests.
+
 ## Frontend architecture
 
 The bundled card is maintained in this repository.

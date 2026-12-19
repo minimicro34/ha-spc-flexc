@@ -7,12 +7,14 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_CLOCK_SYNC,
     CONF_COMMAND_PASSWORD,
     CONF_COMMAND_USERNAME,
+    CONF_CUSTOM_IV,
     CONF_KEY,
     CONF_PORT,
     CONF_USER_ALIASES,
@@ -20,6 +22,9 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
 )
+from .flexc.iv import parse_custom_iv
+
+_ADVANCED = "advanced"
 
 
 def _config_schema(
@@ -58,8 +63,40 @@ def _config_schema(
                     type=selector.TextSelectorType.PASSWORD,
                 )
             ),
+            vol.Optional(_ADVANCED): section(
+                vol.Schema(  # type: ignore[arg-type]
+                    {
+                        vol.Optional(
+                            CONF_CUSTOM_IV,
+                            description={
+                                "suggested_value": defaults.get(CONF_CUSTOM_IV, "")
+                            },
+                        ): selector.TextSelector(
+                            selector.TextSelectorConfig(
+                                type=selector.TextSelectorType.PASSWORD,
+                            )
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
         }
     )
+
+
+def _connection_data(
+    user_input: dict[str, Any], existing: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Flatten advanced settings without dropping unrelated entry data."""
+    data = {**(existing or {}), **user_input}
+    advanced = data.pop(_ADVANCED, None)
+    if advanced is not None:
+        custom_iv = parse_custom_iv(advanced.get(CONF_CUSTOM_IV))
+        if custom_iv is None:
+            data.pop(CONF_CUSTOM_IV, None)
+        else:
+            data[CONF_CUSTOM_IV] = custom_iv.hex()
+    return data
 
 
 class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -95,12 +132,21 @@ class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if self._host_is_configured(user_input[CONF_HOST]):
                 return self.async_abort(reason="already_configured")
 
+            try:
+                data = _connection_data(user_input)
+            except ValueError:
+                return self.async_show_form(
+                    step_id="user",
+                    data_schema=_config_schema(user_input),  # type: ignore[arg-type]
+                    errors={"base": "invalid_iv"},
+                )
+
             # Do not use the IP address as the config entry unique_id.
             # A stable panel identifier (serial number) is assigned after
             # PANEL_SUMMARY is successfully retrieved during setup.
             return self.async_create_entry(
                 title=f"SPC {user_input[CONF_HOST]}",
-                data=user_input,
+                data=data,
             )
 
         return self.async_show_form(
@@ -122,9 +168,20 @@ class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ):
                 return self.async_abort(reason="already_configured")
 
+            try:
+                data = _connection_data(user_input, dict(entry.data))
+            except ValueError:
+                return self.async_show_form(
+                    step_id="reconfigure",
+                    data_schema=_config_schema(  # type: ignore[arg-type]
+                        {**entry.data, **user_input}
+                    ),
+                    errors={"base": "invalid_iv"},
+                )
+
             return self.async_update_reload_and_abort(
                 entry,
-                data_updates=user_input,
+                data=data,
             )
 
         return self.async_show_form(

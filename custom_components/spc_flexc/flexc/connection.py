@@ -19,6 +19,7 @@ from homeassistant.const import CONF_HOST
 from ..const import (
     CONF_COMMAND_PASSWORD,
     CONF_COMMAND_USERNAME,
+    CONF_CUSTOM_IV,
     CONF_KEY,
     CONF_PORT,
     DEFAULT_PORT,
@@ -38,6 +39,7 @@ from .flexml import (
     parse_user_config_name,
     parse_zone_status,
 )
+from .iv import parse_custom_iv
 from .logs import LOG_KINDS
 from .panel_status import (
     PanelStatus,
@@ -198,10 +200,13 @@ class FlexCClient:
         if len(self._key) != 32:
             raise ValueError("FlexC encryption key must contain exactly 32 bytes")
 
-        self._iv_candidates = (
+        self._iv_candidates: tuple[bytes, ...] = (
             INTERNAL_IV,
             self._key.hex().upper()[:16].encode("ascii"),
         )
+        custom_iv = parse_custom_iv(config.get(CONF_CUSTOM_IV))
+        if custom_iv is not None and custom_iv not in self._iv_candidates:
+            self._iv_candidates += (custom_iv,)
         self._iv = INTERNAL_IV
 
         self.command_username = str(config[CONF_COMMAND_USERNAME])

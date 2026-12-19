@@ -66,10 +66,15 @@ async def test_diagnostics_do_not_expose_private_names_or_events() -> None:
         "AREA_NAME": "PRIVATE_FAULT_AREA",
     }
     entry = MagicMock(runtime_data=coordinator)
+    entry.data = {"custom_iv": "ab" * 16, "encryption_key": "cd" * 32}
 
     result = await async_get_config_entry_diagnostics(MagicMock(), entry)
     serialized = str(result)
     for secret in (
+        "ab" * 16,
+        "cd" * 32,
+        "custom_iv",
+        "encryption_key",
         "PRIVATE_INSTALLATION",
         "PRIVATE_SERIAL",
         "PRIVATE_AREA",

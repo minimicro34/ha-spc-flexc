@@ -4,6 +4,35 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.11-beta.14] - 2026-12-19
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.14`
+- SPC FlexC Card: `1.1.11`
+
+### Added
+
+- Optional custom encryption IV in a collapsed advanced section during initial setup and reconfiguration. Existing automatic IV detection remains the default; the additional candidate is only selected after the existing SHA-1 validation succeeds.
+
+### Fixed
+
+- Report homogeneous Part Set A and Part Set B area states consistently in the global alarm entity, while preserving mixed and unknown states.
+
+### Tests
+
+- Cover optional IV configuration, validation, removal, candidate selection and rejection of invalid frames using synthetic values, plus global partial arming regression cases.
+
+### Known limitations
+
+- Custom IV compatibility with affected panels, including the reported SPC42 running firmware 4.0.1, still requires real-panel validation. No new universal IV variant is assumed.
+
+### Contributors
+
+- Thanks to [@Tremora](https://github.com/Tremora) for the detailed compatibility report and investigation ([#62](https://github.com/minimicro34/ha-spc-flexc/issues/62)).
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.13...v1.1.11-beta.14
+
 ## [1.1.11-beta.13] - 2026-12-12
 
 ### Version

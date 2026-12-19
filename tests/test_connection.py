@@ -13,6 +13,7 @@ from homeassistant.const import CONF_HOST
 from custom_components.spc_flexc.const import (
     CONF_COMMAND_PASSWORD,
     CONF_COMMAND_USERNAME,
+    CONF_CUSTOM_IV,
     CONF_KEY,
     CONF_PORT,
     DEFAULT_PORT,
@@ -1334,3 +1335,83 @@ async def test_command_function_is_built_after_the_wait_for_context() -> None:
     build.assert_called_once()
     client._pending_reply.set_result("<REPLY/>")
     assert await task == "<REPLY/>"
+
+
+@pytest.mark.parametrize("value", [None, "", "ab" * 16])
+def test_custom_iv_candidates(value: str | None) -> None:
+    """Only a nonempty distinct custom IV extends the known candidates."""
+    baseline = _client()
+    client = FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: value})
+    extra = (bytes.fromhex(value),) if value else ()
+    assert client._iv_candidates == baseline._iv_candidates + extra
+    assert client._iv == baseline._iv
+    for known in baseline._iv_candidates:
+        client = FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: known.hex()})
+        assert client._iv_candidates == baseline._iv_candidates
+
+
+@pytest.mark.parametrize("value", ["not-hex", "ab" * 15, "ab " * 16, 123])
+def test_invalid_custom_iv_rejected(value: object) -> None:
+    """Invalid stored configuration is rejected before connecting."""
+    with pytest.raises(ValueError, match="32 hexadecimal characters"):
+        FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: value})
+
+
+@pytest.mark.parametrize("candidate_index", [0, 1, 2])
+def test_custom_iv_selection(
+    candidate_index: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    """All three IV candidates still require a matching digest."""
+    value = "ab" * 16
+    client = FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: value})
+    clear = bytes((PROTOCOL_ID, PROTOCOL_VERSION)) + b"\x00" * 14
+    plain = bytearray(48)
+    plain[18] = MSG_CONNECTION_REQUEST_LEGACY
+    plain[28:48] = client._digest_for(clear, plain)
+    selected_iv = client._iv_candidates[candidate_index]
+    wire = clear + AES.new(client._key, AES.MODE_CBC, selected_iv).encrypt(bytes(plain))
+
+    with caplog.at_level(logging.INFO):
+        parsed = client._parse_frame(wire)
+
+    assert parsed["sha1_ok"] is True
+    assert client._iv == selected_iv
+    response = client._encrypt_message(clear, plain)
+    decrypted = AES.new(client._key, AES.MODE_CBC, selected_iv).decrypt(response[16:])
+    assert decrypted[28:48] == client._digest_for(clear, decrypted)
+    assert value not in caplog.text
+
+
+@pytest.mark.parametrize("wrong_key", [False, True])
+def test_custom_iv_rejects_invalid_frames(wrong_key: bool) -> None:
+    """A custom IV never permits invalid checksums or the wrong AES key."""
+    value = "ab" * 16
+    client = FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: value})
+    clear = bytes((PROTOCOL_ID, PROTOCOL_VERSION)) + b"\x00" * 14
+    plain = bytearray(48)
+    key = b"\x22" * 32 if wrong_key else client._key
+    if wrong_key:
+        plain[28:48] = client._digest_for(clear, plain)
+    wire = clear + AES.new(key, AES.MODE_CBC, bytes.fromhex(value)).encrypt(
+        bytes(plain)
+    )
+    assert client._parse_frame(wire)["sha1_ok"] is False
+    assert client._iv == client._iv_candidates[0]
+
+
+@pytest.mark.asyncio
+async def test_custom_iv_reconnect_resets_selection() -> None:
+    """A new TCP session starts with the normal IV and retains the candidates."""
+    value = "ab" * 16
+    client = FlexCClient({**_config("11" * 32), CONF_CUSTOM_IV: value})
+    client._iv = bytes.fromhex(value)
+    reader = MagicMock()
+    reader.readexactly = AsyncMock(side_effect=asyncio.IncompleteReadError(b"", 16))
+    writer = MagicMock()
+    writer.get_extra_info.return_value = ("192.0.2.10", 12345)
+    writer.wait_closed = AsyncMock()
+
+    await client._handle_client(reader, writer)
+
+    assert client._iv == client._iv_candidates[0]
+    assert client._iv_candidates[-1] == bytes.fromhex(value)
