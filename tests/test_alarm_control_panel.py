@@ -262,7 +262,14 @@ def test_panel_entity_states_and_attributes() -> None:
     coordinator.data.areas[1].mode = MODE_PARTSET_A
     coordinator.data.areas[2].mode = MODE_PARTSET_A
     assert entity.extra_state_attributes["arming_summary"] == "armed_home"
+    assert entity.alarm_state == AlarmControlPanelState.ARMED_HOME
+    coordinator.data.areas[1].mode = MODE_PARTSET_B
     coordinator.data.areas[2].mode = MODE_PARTSET_B
+    assert entity.alarm_state == AlarmControlPanelState.ARMED_NIGHT
+    assert entity.extra_state_attributes["arming_summary"] == "armed_night"
+    coordinator.data.areas[1].mode = MODE_PARTSET_A
+    coordinator.data.areas[2].mode = MODE_PARTSET_B
+    assert entity.alarm_state is None
     assert entity.extra_state_attributes["arming_summary"] == "mixed"
     coordinator.data.areas[2].mode = None
     assert entity.extra_state_attributes["arming_summary"] == "unknown"
@@ -481,3 +488,19 @@ async def test_panel_precheck_protocol_failure_is_homeassistant_error(
         with pytest.raises(HomeAssistantError, match="SPC communication failed"):
             await getattr(entity, action)()
         coordinator.async_request_refresh.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (MODE_PARTSET_A, AlarmControlPanelState.ARMED_HOME),
+        (MODE_PARTSET_B, AlarmControlPanelState.ARMED_NIGHT),
+    ],
+)
+def test_single_area_panel_partial_arming(
+    mode: int, expected: AlarmControlPanelState
+) -> None:
+    """Reflect a single partially armed area in the global state."""
+    area = AreaState(area_id=1, mode=mode)
+    entity = SpcPanelAlarmControlPanel(_coordinator(area))
+    assert entity.alarm_state == expected
