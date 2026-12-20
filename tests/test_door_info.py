@@ -612,6 +612,7 @@ async def test_drs_refresh_still_runs_and_keeps_event_state() -> None:
     assert door.raw["DRS_INPUT"] == "1"
     assert door.last_access_event == 3000
     assert door.door_open_event is True
+    coordinator._remember_door_access.assert_called_once()
     # The door configuration is never read on the DRS path.
     coordinator.client.async_send_flexml.assert_not_called()
 

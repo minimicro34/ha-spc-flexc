@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import DOOR_POLL_INTERVAL, DOOR_POLL_PHASE
+from .const import DOOR_ACCESS_EVENTS, DOOR_POLL_INTERVAL, DOOR_POLL_PHASE
 from .coordinator import SpcFlexCCoordinator, poll_delay_for_phase
 from .flexc.connection import FlexCCommandTimeout, FlexCError
 from .flexc.flexml import (
@@ -43,8 +43,6 @@ ZONE_CONTROL_VERIFY_DELAY = 0.25
 # 3010 Door Open / 3011 Door Closed: the door itself (open = True). Used for
 # the position only while the contact type is unknown.
 DOOR_EVENT_OPEN = {3010: True, 3011: False}
-# 3000 Entry Granted, 3001 Entry Denied, 3002 Exit Granted, 3003 Exit Denied.
-DOOR_ACCESS_EVENTS = frozenset({3000, 3001, 3002, 3003})
 # GET_DOOR_CONFIG ATTRIB bits: DPS normally open, DRS normally open, DRS
 # ignored (checked against the web page on an SPC4300, 3.14.1).
 DOOR_ATTRIB_DPS_NO = 0x00000800
@@ -229,6 +227,10 @@ class SpcFlexCZoneControlCoordinator(SpcFlexCCoordinator):
         """Schedule a fresh door read when a live DRS release is received."""
         super()._handle_flexc_event(event)
         if apply_door_event(self.state.doors, event):
+            event_id = _int_or_none(event.get("EV_ID"))
+            door_id = _int_or_none(event.get("DOOR_ID"))
+            if event_id in DOOR_ACCESS_EVENTS and door_id is not None:
+                self._remember_door_access(self.state.doors[door_id])
             self.async_set_updated_data(self.state)
         if _int_or_none(event.get("EV_ID")) != 3012:
             return

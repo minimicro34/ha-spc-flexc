@@ -242,8 +242,8 @@ class DoorState:
     # Door position from the last 3010/3011 event (True = opened). Only used
     # while the contact type is unknown; never written into dps_input.
     door_open_event: bool | None = None
-    # Last access event for this door (3000-3003) since Home Assistant
-    # started, with the SPC user number only.
+    # Last observed access event for this door (3000-3003), restored from
+    # local history, with the SPC user number only.
     last_access_event: int | None = None
     last_access_at: datetime | None = None
     last_access_user_id: int | None = None

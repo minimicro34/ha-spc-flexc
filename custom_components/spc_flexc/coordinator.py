@@ -5,13 +5,14 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -26,6 +27,7 @@ from .const import (
     DEFAULT_CLOCK_SYNC,
     DEFAULT_PANEL_INTERVAL,
     DOMAIN,
+    DOOR_ACCESS_EVENTS,
     DOOR_DISCOVERY_MAX_ID,
     ETHERNET_COUNTER_INTERVAL,
     ETHERNET_COUNTER_MARGIN,
@@ -389,6 +391,15 @@ def _xbus_device_state_from_status(
     )
 
 
+@dataclass(frozen=True)
+class DoorAccessRecord:
+    """Minimal historical door event, not a live door state."""
+
+    event_id: int
+    received_at: datetime
+    user_id: int | None
+
+
 class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(
@@ -406,6 +417,11 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             hass, 1, f"{DOMAIN}.area_history.{entry.entry_id}"
         )
         self._area_history: dict[int, dict[str, Any]] = {}
+        self._door_history_store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.door_history.{entry.entry_id}"
+        )
+        self._door_history: dict[int, DoorAccessRecord] = {}
+        self._door_history_changed = False
         self._user_names: dict[int, str] = {}
         self.client = FlexCClient(entry.data)
         self.client.set_event_callback(self._handle_flexc_event)
@@ -765,6 +781,94 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         if unconfirmed:
             raise ClockNotConfirmed(offset)
         return offset
+
+    async def async_restore_door_history(self) -> None:
+        """Load historical access only, without creating any door entities."""
+        try:
+            saved = await self._door_history_store.async_load()
+        except (HomeAssistantError, KeyError, OSError, TypeError, ValueError):
+            _LOGGER.warning("Could not restore SPC door access history")
+            return
+        if not isinstance(saved, dict):
+            return
+        for raw_id, value in saved.items():
+            door_id = _int_value(raw_id)
+            if (
+                door_id is None
+                or not 1 <= door_id <= DOOR_DISCOVERY_MAX_ID
+                or not isinstance(value, dict)
+            ):
+                continue
+            event_id = value.get("event_id")
+            raw_time = value.get("received_at")
+            if (
+                not isinstance(event_id, int)
+                or event_id not in DOOR_ACCESS_EVENTS
+                or not isinstance(raw_time, str)
+            ):
+                continue
+            try:
+                timestamp = datetime.fromisoformat(raw_time)
+            except ValueError:
+                continue
+            if timestamp.tzinfo is None:
+                continue
+            user_id = value.get("user_id")
+            self._door_history.setdefault(
+                door_id,
+                DoorAccessRecord(
+                    event_id,
+                    timestamp,
+                    user_id
+                    if isinstance(user_id, int) and not isinstance(user_id, bool)
+                    else None,
+                ),
+            )
+
+    def _save_door_history(self) -> dict[str, Any]:
+        """Serialize only the last access event per door."""
+        return {
+            str(door_id): {
+                "event_id": record.event_id,
+                "received_at": record.received_at.isoformat(),
+                "user_id": record.user_id,
+            }
+            for door_id, record in self._door_history.items()
+        }
+
+    def _merge_door_history(self, door: DoorState) -> None:
+        """Restore history for a discovered door without replacing a live event."""
+        if door.last_access_at is not None:
+            return
+        if (record := self._door_history.get(door.door_id)) is not None:
+            door.last_access_event = record.event_id
+            door.last_access_at = record.received_at
+            door.last_access_user_id = record.user_id
+
+    def _remember_door_access(self, door: DoorState) -> None:
+        """Persist the latest observed access event, never contact or DRS states."""
+        if (
+            door.last_access_event is None
+            or door.last_access_event not in DOOR_ACCESS_EVENTS
+            or door.last_access_at is None
+        ):
+            return
+        self._door_history[door.door_id] = DoorAccessRecord(
+            door.last_access_event, door.last_access_at, door.last_access_user_id
+        )
+        self._door_history_changed = True
+        self._door_history_store.async_delay_save(self._save_door_history, 1)
+
+    async def async_flush_door_history(self) -> None:
+        """Flush a pending access event on integration unload or reload."""
+        if not self._door_history_changed:
+            return
+        try:
+            await self._door_history_store.async_save(self._save_door_history())
+        except (HomeAssistantError, OSError, TypeError, ValueError):
+            _LOGGER.warning("Could not save SPC door access history")
+        else:
+            self._door_history_changed = False
 
     async def async_restore_area_history(self) -> None:
         """Restore persisted area history, never stale operating modes."""
@@ -1204,6 +1308,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 for raw_door in raw_doors:
                     door = _door_state_from_status(raw_door)
                     door.keep_from(self.state.doors.get(door.door_id))
+                    self._merge_door_history(door)
                     self.state.doors[door.door_id] = door
                     detected_door_ids.add(door.door_id)
                 self._detected_door_ids.update(detected_door_ids)
