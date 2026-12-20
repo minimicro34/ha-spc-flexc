@@ -4,6 +4,16 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Read-only users, user profiles and calendars (#67): an optional Users diagnostic sensor (disabled by default; no PINs, card numbers or web passwords; list excluded from the recorder), a User profiles diagnostic sensor, and one calendar entity per panel calendar with week types, week times and exception days. Each part is read only while an entity showing it is enabled, at start-up, when the panel's configuration change times move and at least daily, one part per panel update; a refused command leaves only that part unavailable.
+
+### Changed
+
+- Debug logging of a FlexC reply without `FLEXML_REPLY` now records only its size, not its content, which could include user PINs, card numbers or web passwords.
+
 ## [1.2.0] - 2026-12-20
 
 ### Version

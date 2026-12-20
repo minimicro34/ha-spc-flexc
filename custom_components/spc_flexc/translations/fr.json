@@ -114,6 +114,17 @@
       },
       "clock_offset": {
         "name": "Décalage de l'horloge"
+      },
+      "users": {
+        "name": "Utilisateurs"
+      },
+      "user_profiles": {
+        "name": "Profils utilisateur"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendrier {calendar_id}"
       }
     },
     "button": {

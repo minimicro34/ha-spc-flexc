@@ -50,6 +50,10 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "doors": len(c.data.doors),
             "ats": len(c.data.ats),
             "xbus_devices": len(c.data.xbus_devices),
+            "users": len(c.data.users),
+            "user_profiles": len(c.data.user_profiles),
+            "calendars": len(c.data.calendars),
+            "calendar_exceptions": len(c.data.calendar_exceptions),
         },
         "faults": {
             key: value

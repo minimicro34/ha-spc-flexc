@@ -153,6 +153,17 @@
       },
       "clock_offset": {
         "name": "Zeitverschiebung"
+      },
+      "users": {
+        "name": "Benutzer"
+      },
+      "user_profiles": {
+        "name": "Benutzerprofile"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Kalender {calendar_id}"
       }
     },
     "button": {

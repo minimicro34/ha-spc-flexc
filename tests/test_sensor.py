@@ -198,8 +198,9 @@ async def test_setup_entry_adds_static_and_dynamic_sensors() -> None:
     await async_setup_entry(
         MagicMock(), entry, lambda entities: batches.append(list(entities))
     )
-    # 5 panel sensors, 3 diagnostics and 4 Ethernet counters.
-    assert len(batches[0]) == 12
+    # 5 panel sensors, 3 diagnostics, users, user profiles and 4 Ethernet
+    # counters.
+    assert len(batches[0]) == 14
     assert (
         sum(isinstance(entity, SpcPirSlowReadDiagnosticSensor) for entity in batches[0])
         == 1

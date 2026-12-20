@@ -153,6 +153,17 @@
       },
       "clock_offset": {
         "name": "Klockavvikelse"
+      },
+      "users": {
+        "name": "Användare"
+      },
+      "user_profiles": {
+        "name": "Användarprofiler"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Kalender {calendar_id}"
       }
     },
     "button": {

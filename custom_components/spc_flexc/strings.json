@@ -81,7 +81,12 @@
       "ethernet_tx_bytes": {"name": "Ethernet data sent"},
       "ethernet_rx_packets": {"name": "Ethernet packets received"},
       "ethernet_rx_bytes": {"name": "Ethernet data received"},
-      "clock_offset": {"name": "Clock offset"}
+      "clock_offset": {"name": "Clock offset"},
+      "users": {"name": "Users"},
+      "user_profiles": {"name": "User profiles"}
+    },
+    "calendar": {
+      "calendar": {"name": "Calendar {calendar_id}"}
     },
     "button": {
       "open_momentarily": {"name": "Momentary free mode"},

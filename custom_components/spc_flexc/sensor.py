@@ -1,6 +1,7 @@
 """Sensor entities for the SPC FlexC integration."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -112,6 +113,8 @@ async def async_setup_entry(
             SpcLastEventDiagnosticSensor(coordinator),
             SpcPirSlowReadDiagnosticSensor(coordinator),
             SpcPanelStatusDiagnosticSensor(coordinator),
+            SpcUsersSensor(coordinator),
+            SpcUserProfilesSensor(coordinator),
         ]
         + [
             SpcEthernetCounterSensor(coordinator, description)
@@ -385,6 +388,111 @@ class SpcEthernetCounterSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEnt
     @property
     def native_value(self) -> int | None:
         return self.coordinator.data.ethernet_counters.get(self.entity_description.key)
+
+
+class SpcUsersSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
+    """Number of panel users, with the users as attributes; disabled by default.
+
+    No PIN, card number or web password is ever read into the integration.
+    The list still holds names and validity dates, so it is kept out of the
+    recorder, and the users are read only while this sensor is enabled.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "users"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _unrecorded_attributes = frozenset({"users"})
+
+    def __init__(self, coordinator: SpcFlexCCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id(coordinator)}_users"
+        self._attr_device_info = build_device_info(coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Only enabled sensors get here, so the users are read only while
+        # this sensor is enabled.
+        self.async_on_remove(self.coordinator.register_configuration_listener("users"))
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.configuration_known("users")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.users)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "users": [
+                {
+                    "user_id": user.user_id,
+                    "name": user.name,
+                    "profiles": list(user.profiles),
+                    "valid_from": _iso_date(user.valid_from),
+                    "valid_until": _iso_date(user.valid_until),
+                    "has_card": user.has_card,
+                    "language": user.language,
+                }
+                for user in sorted(
+                    self.coordinator.data.users.values(), key=lambda u: u.user_id
+                )
+            ]
+        }
+
+
+class SpcUserProfilesSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
+    """Number of user profiles, with the profiles as attributes."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "user_profiles"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SpcFlexCCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id(coordinator)}_user_profiles"
+        self._attr_device_info = build_device_info(coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # The profiles are read again only while this sensor is enabled.
+        self.async_on_remove(
+            self.coordinator.register_configuration_listener("user_profiles")
+        )
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.configuration_known(
+            "user_profiles"
+        )
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.user_profiles)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "profiles": [
+                {
+                    "profile_id": profile.profile_id,
+                    "name": profile.name,
+                    "areas": list(profile.areas),
+                    "calendar": profile.calendar or None,
+                    "doors": list(profile.doors),
+                }
+                for profile in sorted(
+                    self.coordinator.data.user_profiles.values(),
+                    key=lambda p: p.profile_id,
+                )
+            ]
+        }
+
+
+def _iso_date(value: date | None) -> str | None:
+    return value.isoformat() if value is not None else None
 
 
 class SpcPanelSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):

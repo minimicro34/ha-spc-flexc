@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -24,6 +24,9 @@ from .const import (
     CLOCK_SYNC_LIMIT,
     CONF_CLOCK_SYNC,
     CONF_USER_ALIASES,
+    CONFIGURATION_MAX_AGE,
+    CONFIGURATION_PARTS,
+    CONFIGURATION_RETRY_AFTER,
     DEFAULT_CLOCK_SYNC,
     DEFAULT_PANEL_INTERVAL,
     DOMAIN,
@@ -41,7 +44,12 @@ from .const import (
     ZONE_POLL_INTERVAL,
     ZONE_POLL_PHASE,
 )
-from .flexc.connection import FlexCClient, FlexCCommandTimeout, FlexCError
+from .flexc.connection import (
+    FlexCClient,
+    FlexCCommandError,
+    FlexCCommandTimeout,
+    FlexCError,
+)
 from .flexc.discovery import (
     async_discover_areas,
     async_discover_doors,
@@ -453,6 +461,20 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._ethernet_counters_read_at: float | None = None
         # FlexC session in which GET_ETHERNET_STATUS answered "not available".
         self._ethernet_unsupported_generation: int | None = None
+        # Read-only configuration (users, user profiles, calendars): the
+        # panel's change times each part was last read for, and the FlexC
+        # session in which a part answered "not available".
+        self._configuration_listeners: dict[str, int] = dict.fromkeys(
+            CONFIGURATION_PARTS, 0
+        )
+        self._configuration_read_for: dict[str, tuple[str | None, str | None]] = {}
+        self._configuration_read_at: dict[str, float] = {}
+        self._configuration_unsupported_generation: dict[str, int] = {}
+        # After a failed read: when the part may be read again (monotonic),
+        # and the change times it failed for (None: whatever they are).
+        self._configuration_retry: dict[
+            str, tuple[float, tuple[str | None, str | None] | None]
+        ] = {}
         # Automatic clock setting: when it was last sent, and whether the
         # panel refused it (RESULT 65, not in the Command Profile).
         self._clock_synced_at: float | None = None
@@ -492,7 +514,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
         return _unregister
 
-    async def _async_read_ethernet_counters_locked(self) -> None:
+    async def _async_read_ethernet_counters_locked(self) -> bool:
         """Read the Ethernet traffic counters; best effort, lock held.
 
         Called only when the panel answered ``CMD_STATUS_PANEL`` (also with
@@ -507,19 +529,22 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           unavailable rather than showing an old value, and does not fail
           the update.
         - A reply that arrives after the last sensor was disabled is dropped.
+
+        Returns False only after a transport failure, so that nothing else
+        uses the transport in this update.
         """
         if self._ethernet_counter_listeners <= 0:
-            return
+            return True
         generation = self.client.session_generation
         if self._ethernet_unsupported_generation == generation:
-            return
+            return True
         now = time.monotonic()
         if (
             self._ethernet_counters_read_at is not None
             and now - self._ethernet_counters_read_at
             < ETHERNET_COUNTER_INTERVAL - ETHERNET_COUNTER_MARGIN
         ):
-            return
+            return True
         self._ethernet_counters_read_at = now
         try:
             counters = await async_retry_read_once(
@@ -538,14 +563,190 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
             else:
                 _LOGGER.debug("Ignoring unreadable GET_ETHERNET_STATUS reply: %s", err)
-            return
+            return True
         except FlexCError as err:
             self.state.ethernet_counters = {}
             _LOGGER.debug("Skipping GET_ETHERNET_STATUS in this update: %s", err)
-            return
+            return False
         if self._ethernet_counter_listeners <= 0:
-            return
+            return True
         self.state.ethernet_counters = counters
+        return True
+
+    def register_configuration_listener(self, part: str) -> Callable[[], None]:
+        """Ask for ``users``, ``user_profiles`` or ``calendars``; call to stop.
+
+        Each part is read again only while an entity that shows it is
+        enabled. Calendars are also read without one while none is known,
+        to find the calendars to add as entities. The users hold personal data, so they
+        are read only while the users sensor is enabled and are dropped when
+        it is disabled.
+        """
+        self._configuration_listeners[part] += 1
+        if part == "users":
+            # Read at the next panel update rather than at the next change,
+            # also after an earlier failure.
+            self._configuration_read_for.pop(part, None)
+            self._configuration_retry.pop(part, None)
+
+        def _unregister() -> None:
+            self._configuration_listeners[part] -= 1
+            if part == "users" and self._configuration_listeners[part] == 0:
+                self.state.users = {}
+                self._configuration_read_for.pop(part, None)
+
+        return _unregister
+
+    def configuration_known(self, part: str) -> bool:
+        """Return whether ``users``, ``user_profiles`` or ``calendars`` was read."""
+        return part in self._configuration_read_for
+
+    def _configuration_stamp(self) -> tuple[str | None, str | None]:
+        """Return the panel's last user and system configuration change times."""
+        raw = self.state.panel.raw
+        return raw.get("TIME_USERS"), raw.get("TIME_SYSCFG")
+
+    def _configuration_due(
+        self, part: str, stamp: tuple[str | None, str | None], now: float
+    ) -> bool:
+        """Return whether ``part`` should be read in this update."""
+        read = part in self._configuration_read_for
+        if self._configuration_listeners[part] <= 0 and (
+            # Calendars without an enabled entity: still read while none is
+            # known, so a calendar added on the panel later is found.
+            part != "calendars" or (read and self.state.calendars)
+        ):
+            return False
+        if (
+            self._configuration_unsupported_generation.get(part)
+            == self.client.session_generation
+        ):
+            return False
+        retry = self._configuration_retry.get(part)
+        if retry is not None and now < retry[0] and retry[1] in (None, stamp):
+            return False
+        if not read:
+            return True
+        if now - self._configuration_read_at[part] >= CONFIGURATION_MAX_AGE:
+            return True
+        return self._configuration_read_for[part] != stamp and stamp != (None, None)
+
+    async def _async_read_configuration_locked(self) -> None:
+        """Read users, user profiles or calendars; best effort, lock held.
+
+        Called only when the panel answered ``CMD_STATUS_PANEL`` and the
+        Ethernet counter read kept the transport, so the session is usable.
+
+        - At most one part per update, with the normal command deadline, so
+          an alarm command waits for at most one configuration reply.
+        - Only parts shown by an enabled entity (see
+          ``register_configuration_listener``).
+        - Each part is read at start-up, again when ``TIME_USERS`` or
+          ``TIME_SYSCFG`` in the panel summary moves (the panel moves one of
+          them on configuration changes), and at least every
+          ``CONFIGURATION_MAX_AGE`` in case a change moved neither.
+        - A reply that says the command is not available or not permitted
+          stops that part for the FlexC session that gave it and clears it; a
+          new session tries again.
+        - An unreadable reply, another error code, a FlexC error message or a
+          connection failure
+          keeps the last values and waits ``CONFIGURATION_RETRY_AFTER`` before
+          that part is read again.
+        - A reply slower than the command deadline (which also ends the
+          FlexC session) keeps the last values and waits until the change
+          times move or ``CONFIGURATION_MAX_AGE`` has passed, so a panel whose
+          reply is too slow does not lose its session again and again.
+        - Nothing here fails the update.
+        """
+        now = time.monotonic()
+        stamp = self._configuration_stamp()
+        part = next(
+            (p for p in CONFIGURATION_PARTS if self._configuration_due(p, stamp, now)),
+            None,
+        )
+        if part is None:
+            return
+        read: Callable[[], Awaitable[Any]] = {
+            "users": self.client.async_get_users,
+            "user_profiles": self.client.async_get_user_profiles,
+            "calendars": self.client.async_get_calendars,
+        }[part]
+        description = part.replace("_", " ")
+        try:
+            value = await async_retry_read_once(
+                read, description=f"reading {description}"
+            )
+        except (FlexMLError, FlexCCommandError) as err:
+            if isinstance(err, FlexCCommandTimeout):
+                # The reply did not arrive within the command deadline, which
+                # also ended the session: do not end it again on every retry.
+                self._configuration_retry[part] = (
+                    now + CONFIGURATION_MAX_AGE,
+                    stamp,
+                )
+                _LOGGER.warning(
+                    "Panel %s not read (%s); not trying again until the panel "
+                    "configuration changes or for %d hours",
+                    description,
+                    err,
+                    CONFIGURATION_MAX_AGE // 3600,
+                )
+            elif isinstance(err, FlexMLError) and is_status_panel_unsupported(err):
+                # The read may have reconnected: the session that answered.
+                self._configuration_unsupported_generation[part] = (
+                    self.client.session_generation
+                )
+                self._configuration_read_for.pop(part, None)
+                self._clear_configuration(part)
+                _LOGGER.info(
+                    "Panel %s not available until the next FlexC session: %s",
+                    description,
+                    err,
+                )
+            else:
+                # Another error code, an unreadable reply, or a FlexC error
+                # message that cannot be told apart from a passing fault.
+                self._configuration_retry[part] = (
+                    now + CONFIGURATION_RETRY_AFTER,
+                    None,
+                )
+                # Never log the reply: it may hold personal data.
+                _LOGGER.info(
+                    "Panel %s not read (%s); trying again in %d minutes",
+                    description,
+                    type(err).__name__,
+                    CONFIGURATION_RETRY_AFTER // 60,
+                )
+            return
+        except FlexCError as err:
+            self._configuration_retry[part] = (now + CONFIGURATION_RETRY_AFTER, None)
+            _LOGGER.info(
+                "Panel %s not read (%s); trying again in %d minutes",
+                description,
+                err,
+                CONFIGURATION_RETRY_AFTER // 60,
+            )
+            return
+        self._configuration_retry.pop(part, None)
+        if part == "users":
+            if self._configuration_listeners[part] <= 0:
+                return
+            self.state.users = value
+        elif part == "user_profiles":
+            self.state.user_profiles = value
+        else:
+            self.state.calendars, self.state.calendar_exceptions = value
+        self._configuration_read_for[part] = stamp
+        self._configuration_read_at[part] = now
+
+    def _clear_configuration(self, part: str) -> None:
+        if part == "users":
+            self.state.users = {}
+        elif part == "user_profiles":
+            self.state.user_profiles = {}
+        else:
+            self.state.calendars = {}
+            self.state.calendar_exceptions = {}
 
     async def _async_read_system_alerts_locked(self) -> bool:
         """Set panel faults from CMD_STATUS_PANEL; best effort, lock held.
@@ -1217,7 +1418,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 if await self._async_read_system_alerts_locked() and (
                     not summary or await self._async_keep_clock_in_sync_locked()
                 ):
-                    await self._async_read_ethernet_counters_locked()
+                    if await self._async_read_ethernet_counters_locked():
+                        await self._async_read_configuration_locked()
                 else:
                     # No usable transport: do not keep showing old counters,
                     # and read them again as soon as the panel answers.

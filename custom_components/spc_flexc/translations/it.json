@@ -153,6 +153,17 @@
       },
       "clock_offset": {
         "name": "Scostamento orologio"
+      },
+      "users": {
+        "name": "Utenti"
+      },
+      "user_profiles": {
+        "name": "Profili utente"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendario {calendar_id}"
       }
     },
     "button": {

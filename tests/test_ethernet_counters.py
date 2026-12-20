@@ -77,14 +77,14 @@ def _coordinator(listeners: int = 1, generation: int = 1) -> MagicMock:
     return coordinator
 
 
-async def _read(coordinator) -> None:
-    await SpcFlexCCoordinator._async_read_ethernet_counters_locked(coordinator)
+async def _read(coordinator) -> bool:
+    return await SpcFlexCCoordinator._async_read_ethernet_counters_locked(coordinator)
 
 
 @pytest.mark.asyncio
 async def test_not_read_without_an_enabled_sensor() -> None:
     coordinator = _coordinator(listeners=0)
-    await _read(coordinator)
+    assert await _read(coordinator) is True
     coordinator.client.async_get_ethernet_counters.assert_not_awaited()
     assert coordinator.state.ethernet_counters == {}
 
@@ -132,7 +132,8 @@ async def test_failed_read_clears_the_counters(error) -> None:
     assert coordinator.state.ethernet_counters == COUNTERS
     coordinator._ethernet_counters_read_at = None
     coordinator.client.async_get_ethernet_counters = AsyncMock(side_effect=error)
-    await _read(coordinator)
+    # Only a transport failure tells the update to stop using the transport.
+    assert await _read(coordinator) is isinstance(error, FlexMLError)
     assert coordinator.state.ethernet_counters == {}
     assert coordinator._ethernet_unsupported_generation is None
 
@@ -212,8 +213,9 @@ async def test_reply_after_the_last_sensor_was_disabled_is_dropped() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status_answered", [True, False])
+@pytest.mark.parametrize("counters_read", [True, False])
 async def test_transport_failure_before_the_read_clears_the_counters(
-    status_answered,
+    status_answered, counters_read
 ) -> None:
     class _Lock:
         async def __aenter__(self):
@@ -236,7 +238,10 @@ async def test_transport_failure_before_the_read_clears_the_counters(
     coordinator._async_read_system_alerts_locked = AsyncMock(
         return_value=status_answered
     )
-    coordinator._async_read_ethernet_counters_locked = AsyncMock()
+    coordinator._async_read_ethernet_counters_locked = AsyncMock(
+        return_value=counters_read
+    )
+    coordinator._async_read_configuration_locked = AsyncMock()
     coordinator._async_keep_clock_in_sync_locked = AsyncMock(return_value=True)
 
     await SpcFlexCCoordinator._async_update_data(coordinator)
@@ -245,9 +250,14 @@ async def test_transport_failure_before_the_read_clears_the_counters(
     coordinator._async_keep_clock_in_sync_locked.assert_not_awaited()
     if status_answered:
         coordinator._async_read_ethernet_counters_locked.assert_awaited_once()
+        # Nothing else uses the transport after the counters lost it.
+        assert coordinator._async_read_configuration_locked.await_count == int(
+            counters_read
+        )
         assert coordinator.state.ethernet_counters == COUNTERS
     else:
         coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
+        coordinator._async_read_configuration_locked.assert_not_awaited()
         assert coordinator.state.ethernet_counters == {}
         assert coordinator._ethernet_counters_read_at is None
 
