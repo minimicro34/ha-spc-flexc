@@ -14,6 +14,7 @@ from custom_components.spc_flexc.zone_control_coordinator import (
 )
 
 WHEN = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+WHEN_ISO = WHEN.isoformat()
 
 
 def _coordinator(saved=None):
@@ -37,7 +38,7 @@ def _event(coordinator, event_id, door_id=1, **fields):
         )
 
 
-def _record(event_id=3000, received_at=WHEN.isoformat(), user_id=7):
+def _record(event_id=3000, received_at=WHEN_ISO, user_id=7):
     return {"event_id": event_id, "received_at": received_at, "user_id": user_id}
 
 

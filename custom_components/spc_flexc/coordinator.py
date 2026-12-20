@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -785,7 +786,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         """Load historical access only, without creating any door entities."""
         try:
             saved = await self._door_history_store.async_load()
-        except Exception:
+        except (HomeAssistantError, KeyError, OSError, TypeError, ValueError):
             _LOGGER.warning("Could not restore SPC door access history")
             return
         if not isinstance(saved, dict):
@@ -864,7 +865,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             return
         try:
             await self._door_history_store.async_save(self._save_door_history())
-        except Exception:
+        except (HomeAssistantError, OSError, TypeError, ValueError):
             _LOGGER.warning("Could not save SPC door access history")
         else:
             self._door_history_changed = False
