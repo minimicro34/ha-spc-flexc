@@ -4,7 +4,12 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.1.11-beta.15] - 2026-12-20
+
+### Version
+
+- Integration (`manifest.json`): `1.1.11-beta.15`
+- SPC FlexC Card: `1.1.11`
 
 ### Fixed
 
@@ -21,6 +26,8 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Contributors
 
 - Thanks to [@choupfamily](https://github.com/choupfamily) for the detailed real-panel report and to [@ToFinToFun](https://github.com/ToFinToFun) for the original access-control contribution.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.11-beta.14...v1.1.11-beta.15
 
 ## [1.1.11-beta.14] - 2026-12-19
 
