@@ -44,6 +44,10 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Home Assistant configuration](#home-assistant-configuration)
 - [Reconfiguration](#reconfiguration)
 - [Available entities](#available-entities)
+  - [Doors](#doors)
+  - [Ethernet traffic counters](#ethernet-traffic-counters-optional)
+  - [Wireless (RF) diagnostics](#wireless-rf-diagnostics)
+  - [Recent FlexC events](#flexc-event-id-diagnostics-optional)
 - [SPC FlexC Card](#spc-flexc-card)
 - [Alarm control](#alarm-control)
 - [Area arming history and user aliases](#area-arming-history-and-user-aliases)
@@ -69,7 +73,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 ### FlexC
 
 - 📡 Native FlexC receiver implemented directly in Home Assistant
-- 🔐 AES-256 encrypted FlexC communication with automatic compatibility detection for historical and key-derived AES-CBC IV variants
+- 🔐 Fixed AES-256 encrypted FlexC communication with automatic detection of known AES-CBC IV variants and an optional advanced custom IV
 - 🔄 FlexC connection lifecycle management
 - 💓 FlexC polling and acknowledgements
 - 📥 FLEXML command/reply handling
@@ -86,7 +90,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - 🔒 Individual area Full Set / Arm Away
 - 🏡 Part Set A / Arm Home when supported
 - 🌙 Part Set B / Arm Night when supported
-- 🛡️ Global Full Set and Global Unset
+- 🛡️ Global Full Set and Global Unset, with consistent aggregate states for homogeneous Part Set A/B modes
 - ✅ SPC capability prechecks before mode-changing operations
 - 🚫 Automatic arming refusal when an area is not ready
 - 🚪 Identification of the zone preventing arming when reported by SPC
@@ -124,6 +128,15 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - Validated door actions: temporary open, permanent open/free access, normal mode and forced lock
 - Persistent door-mode verification and bounded timeout recovery
 - Door position, exit button and last access per door, from the panel's own door configuration, door status and door events
+- Last observed access retained across Home Assistant restarts, with locally configured user aliases
+
+### Diagnostics and journals
+
+- Panel clock offset, administrator-confirmed manual synchronization and optional automatic correction
+- Four optional Ethernet traffic counters for received/sent packets and bytes, with localized units in the card
+- Wireless (RF) diagnostics and observed wireless events, where exposed by the panel
+- Recent FlexC event history with descriptions from the shared 608-event catalogue
+- Eight read-only panel journals through the administrator-only Logs tab and `spc_flexc.get_log` action, including wireless, access and network logs
 
 ### Home Assistant
 
@@ -133,7 +146,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - Home Assistant device grouping
 - UI configuration and reconfiguration flows
 - HACS-compatible repository structure
-- English, French, Italian, Swedish and German translations
+- English, French, Italian, Swedish and German translations for both the integration and bundled card
 
 ---
 
@@ -152,8 +165,9 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Home Assistant | ✅ |
 | HACS | ✅ |
 | SPC FlexC | ✅ |
-| AES-256 FlexC encryption | ✅ |
-| Automatic AES-CBC IV compatibility detection | ✅ Historical and key-derived IV variants (SPC4300 firmware 3.12.0 tested) |
+| Fixed AES-256 FlexC encryption | ✅ |
+| Automatic encryption key negotiation | Not supported |
+| Automatic AES-CBC IV compatibility detection | ✅ Historical and key-derived variants; optional custom IV (advanced, real-panel validation pending) |
 | Areas | ✅ |
 | Zones | ✅ |
 | Full Set / Unset | ✅ |
@@ -169,6 +183,11 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Per-zone intrusion attributes | ✅ |
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
+| Ethernet traffic counters | ✅ When supported by the panel; optional |
+| Wireless (RF) diagnostics | ✅ Where reported by the panel |
+| Door contact, exit button and last access | ✅ Where supported and configured |
+| Panel logs | ✅ Administrator-only, where supported |
+| Panel clock synchronization | ✅ Manual and opt-in automatic, where permitted |
 
 ### Home Assistant compatibility testing
 
@@ -184,7 +203,7 @@ You need:
 - a compatible SPC panel with FlexC support;
 - network connectivity between the SPC panel and Home Assistant;
 - an available FlexC ATS / ATP configuration;
-- an AES-256 FlexC encryption key;
+- a manually configured, fixed AES-256 FlexC encryption key;
 - a dedicated SPC Command Profile;
 - a command username and password.
 
@@ -217,8 +236,10 @@ Configure the ATP destination with:
 
 - the Home Assistant IP address;
 - the TCP port configured in SPC FlexC;
-- FlexC encryption enabled;
-- the same AES-256 encryption key configured in Home Assistant.
+- **Fixed Encryption** selected in the ATP's advanced encryption settings;
+- the same manually configured AES-256 encryption key configured in Home Assistant.
+
+Automatic encryption/key negotiation is not supported. Automatic IV detection is a separate receiver compatibility mechanism that uses the configured fixed key; it does not negotiate or replace that key. For the panel-side encryption setting, see [Henrik's SPC panel setup guide — Set the encryption key](https://github.com/henrikekblad/spc-flexc-home-assistant/blob/main/docs/panel-setup.md#5-set-the-encryption-key). Follow the configuration requirements in this README for the other settings.
 
 Make sure the destination is reachable, the TCP port is not blocked and the ATS / ATP is enabled.
 
@@ -338,6 +359,12 @@ The panel reports no error or drop counters, so a packet lost on the network doe
 
 The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab. Enable the desired Ethernet diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
 
+### Wireless (RF) diagnostics
+
+The card's collapsible **Wireless (RF)** section groups available RF diagnostic entities, including RF jamming, and recent recognized wireless events when the optional Last FlexC event ID sensor is enabled. X-BUS RF type and version are shown where reported. The event-driven RF jamming state and the controller RF jamming flag in the panel status snapshot are distinct observations. Do not infer the presence of a wireless peripheral or its battery/signal status from an absent event or a clear flag.
+
+The administrator-only wireless panel journal is available through the **Logs** tab when the panel supports it. It is an explicit read, not a live RF device inventory or automatic polling of individual wireless peripherals.
+
 ### PIR slow-read diagnostics (optional)
 
 The **PIR Slow-Read** diagnostic sensor is disabled by default. Enable it under **Settings → Devices & services → SPC FlexC → Entities** to monitor slow PIR zone reads. It tracks the number of slow reads over a rolling one-hour window, the maximum observed read duration, and timestamped readings. The bundled SPC FlexC Card displays these diagnostics in a collapsible section of the **System** tab when available.
@@ -391,6 +418,8 @@ and the general view. The **System** tab can show the recent FlexC event history
 when the optional **Last FlexC event ID** sensor is enabled. The collapsible event panel shows a localized count (for example, **11 événements**) without repeating the section heading. If the sensor is disabled or missing, the card displays a localized activation hint. Recent events include their reception timestamp and discovered area/zone names alongside numeric IDs. The card maintains its own English, French, Italian, Swedish and German JavaScript translations, separate from Home Assistant integration translations. These observations
 are not persistent alarm states. Use the custom card type
 `custom:spc-flexc-card` in your dashboard.
+
+The **Doors** tab exposes the available door commands and door contact, exit button and last observed access. The **System** tab also provides collapsible Ethernet counters, wireless diagnostics, recent events, and the panel clock with its signed offset and manual synchronization control. The administrator-only **Logs** tab reads the panel's own journals on demand; see [Panel logs](#panel-logs) for permissions and limitations. The recent-event diagnostic is separate from those journals.
 
 ### Screenshots
 
@@ -638,7 +667,7 @@ The `spc_flexc.set_clock` action sets the panel clock to Home Assistant's local 
 
 **Keep the panel clock in sync with Home Assistant** (integration options, off by default): when the offset is more than 3 seconds, the integration sets the panel clock to Home Assistant's time, at most once an hour. The command is never repeated within the hour, also when it failed, and a failure does not stop the rest of the panel update. It runs at the end of the panel update, after the alarm state has been read. A `spc_flexc.set_clock` action also starts the hour, but the action itself can be used again at any time. The hour is kept in memory only, so after a reload or a Home Assistant restart the first panel update can set the clock again. The time is taken when the command goes out, after any wait for the connection. The Clock offset sensor shows the new offset at the next panel update, a minute later. If the panel answers that the command is not available or not permitted (`17`, `65` or `103`; `65` means it is not in the Command Profile), it is not asked again until the integration is reloaded or a `spc_flexc.set_clock` action succeeds, and a warning is logged once. With the option off, the panel clock is left alone; the sensor and the action still work.
 
-The bundled SPC FlexC Card displays the panel-scoped **Panel clock** diagnostic in a collapsible section of the **System** tab. The signed offset stays visible in the summary; expand the section for the explanation and manual action. The expanded state is preserved during routine card updates. Positive offsets mean the panel is ahead; negative offsets mean it is behind. The 3-second indication is diagnostic, not an alarm. Administrators can explicitly synchronize the selected panel after confirmation when the FlexC connection and the action are available. The card sends one `spc_flexc.set_clock` action with the selected configuration entry ID, displays the actual returned offset or an uncertainty/error message, and never retries or changes the displayed sensor optimistically. The card neither enables automatic synchronization nor adds polling. A clock change may generate panel-configured notifications: the maintainer received a time-change SMS and Acre notification after a manual correction on SPC4300 firmware 3.16.1. Consider the panel's notification settings before enabling automatic correction.
+The bundled SPC FlexC Card displays the panel-scoped **Panel clock** diagnostic in a collapsible section of the **System** tab. The signed offset stays visible in the summary; expand the section for the explanation and manual action. The expanded state is preserved during routine card updates. Positive offsets mean the panel is ahead; negative offsets mean it is behind. The 3-second indication is diagnostic, not an alarm. Administrators can explicitly synchronize the selected panel after confirmation when the FlexC connection and the action are available. The card sends one `spc_flexc.set_clock` action with the selected configuration entry ID, displays the actual returned offset or an uncertainty/error message, and never retries or changes the displayed sensor optimistically. The card neither enables automatic synchronization nor adds polling. A clock change may generate panel-configured notifications: both manual and automatic correction have been observed on SPC4300 firmware 3.16.1, with time-change notifications. Manual correction was also confirmed on SPC5300. Automatic correction on normal subsequent polling cycles remains under observation. Consider the panel's notification settings before enabling automatic correction.
 
 The limit, the interval and the default are `CLOCK_SYNC_LIMIT`, `CLOCK_SYNC_INTERVAL` and `DEFAULT_CLOCK_SYNC` in `const.py`. A limit below about 3 seconds mostly corrects noise. On an SPC4300 with firmware 3.14.1 the real drift was about a second a day or less over ten days, and the clock came back 15–30 seconds off after each panel restart.
 
@@ -684,6 +713,12 @@ Do not expose the FlexC listener directly to the Internet.
 ---
 
 ## Known limitations
+
+### Encryption and hardware validation
+
+Use fixed encryption; automatic key negotiation is not implemented. On a reported SPC42 with firmware 4.0.1, the transient nonstandard IV disappeared after a panel restart and the built-in IV then worked without a custom value. The optional custom IV is covered by automated tests but has not yet been validated against a panel that actually needs it ([#62](https://github.com/minimicro34/ha-spc-flexc/issues/62)).
+
+All four door commands, door contact, exit button, entry-granted/denied aliases and last-access restoration after Home Assistant restart were confirmed on an SPC5300 installation. Physical validation of exit-granted/denied events (3002/3003) and forced FlexC reconnection remains outstanding; DRS input changes do not imply an access event. Manual and initial automatic clock corrections were verified, but further periodic automatic operation and firmware-specific clock behavior remain under observation ([#52](https://github.com/minimicro34/ha-spc-flexc/issues/52)).
 
 ### PIR event updates and diagnostics
 
@@ -749,7 +784,7 @@ Check the Home Assistant destination configured in the SPC ATP, FlexC TCP port, 
 
 SPC FlexC automatically detects the historical FlexC AES-CBC IV and the key-derived IV variant observed on SPC4300 firmware 3.12.0. The receiver keeps the historical IV unless an incoming frame passes SHA-1 validation with the alternative IV; the selected IV is used for the current TCP session and detected again on reconnect. Both variants have been validated on SPC4300 hardware. An optional custom IV can be provided locally for other panel variants; it is considered only if the previous candidates do not pass validation, and support for other variants requires real-panel testing. With INFO logging enabled for `custom_components.spc_flexc`, affected panels may log `FlexC: switching AES IV variant (panel firmware compatibility)`; no switch is expected for the historical variant.
 
-If SHA-1 validation errors persist, verify that the AES-256 key matches the SPC configuration, inspect connection logs and report the panel model, firmware and relevant redacted diagnostics in [GitHub Issues](https://github.com/minimicro34/ha-spc-flexc/issues). Never publish the encryption key or raw sensitive protocol payloads.
+If SHA-1 validation errors persist, first verify that the panel uses Fixed Encryption (not automatic encryption) and that the AES-256 key matches the SPC configuration, inspect connection logs and report the panel model, firmware and relevant redacted diagnostics in [GitHub Issues](https://github.com/minimicro34/ha-spc-flexc/issues). Never publish the encryption key or raw sensitive protocol payloads.
 
 ### FlexC connects but FLEXML commands fail
 
