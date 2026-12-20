@@ -4,6 +4,67 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-12-20
+
+### Version
+
+- Integration (`manifest.json`): `1.2.0`
+- SPC FlexC Card: `1.2.0`
+
+### Added
+
+- Shared catalogue of 608 FlexC event descriptions with SIA/CID metadata and consistent event display labels (#26, #27).
+- Administrator-only `spc_flexc.get_log` action and bundled Logs tab for eight read-only panel journals: access, system, zone, wireless, ATS, ATS network, ATP and ATP network. Explicit reads, equipment selection, journal shortcuts, progress, pagination and bounded in-memory results scoped to the panel and administrator (#25).
+- Per-door contact position, exit button and last-access entities, with panel configuration-aware interpretation, user aliases and capability-aware controls in the card (#35).
+- Four optional Ethernet traffic diagnostics (sent/received packets and bytes), with a shared read only while enabled, and a collapsible localized System view (#45, #50).
+- Panel clock offset diagnostic; administrator-only manual synchronization with read-back and optional automatic correction above 3 seconds, at most once per hour in the running session. Collapsible card diagnostic with signed offset and explicit confirmation (#52, #57).
+- Optional custom AES-CBC IV in advanced setup and reconfiguration, retaining automatic selection of existing variants and requiring frame validation (#62).
+- Swedish and German integration translations; Italian, Swedish and German card translations. Both now support English, French, Italian, Swedish and German.
+
+### Changed
+
+- Improve journal selection, responsive layout, timestamps, status colors, read duration, shortcuts, cache isolation and persistence of the connected journal UI during routine refreshes. Extend the deadline for long read-only log replies without changing the normal command deadline.
+- Format Ethernet traffic quantities and packet counts in the card using localized decimal/binary units; preserve underlying entity values and statistics.
+- Refine Swedish, Italian and German terminology following community review.
+- Raise the supported Home Assistant minimum to 2026.11.0; add daily compatibility testing and a generated compatibility report, and enforce the 90% Python coverage gate. Add the alarm-system integration category to the manifest.
+- Clarify fixed AES-256 encryption requirements and the difference between automatic IV selection and unsupported automatic key negotiation. Align integration and card versions for this stable release.
+
+### Fixed
+
+- Correct event descriptions, including door opened (3010) versus door open too long (3004), and preserve existing labels for known events.
+- Use ATS-local ATP sequence numbers for journal reads; fix iOS selector reopening, long-label overflow, contextual navigation and journal refresh flicker.
+- Restore all four door controls in the card while retaining contact, exit-button and last-access information; honor action availability.
+- Preserve the latest observed door access across Home Assistant restarts and integration reloads. Store only event ID, receipt timestamp and optional numeric user ID per panel and door; resolve aliases from current configuration (#65).
+- Report homogeneous Part Set A and Part Set B states consistently in the global alarm entity; preserve mixed and unknown states (#62).
+
+### Tests
+
+- Extend automated coverage for event catalogue consistency, all journal types and privacy safeguards, door capability/state and history persistence, Ethernet diagnostics and formatting, clock correction permissions/read-back/cooldown, IV selection and global partial arming.
+- Extend card regression checks for journal selection/cache/navigation, door rendering, clock controls, localization and translation parity. Preserve the existing quality and compatibility gates.
+
+### Real-world validation
+
+- SPC4300 firmware 3.16.1: journal reads and card navigation tested on iPhone and Mac; all four Ethernet counters and French formatting confirmed. Manual clock correction −53 s to 0 s and initial automatic correction +17 s to 0 s confirmed.
+- SPC4300 firmware 3.14.1: contributor confirmed panel journals, access-control implementation, Ethernet counters and clock behavior.
+- SPC5300: beta.15/card 1.1.11 validated all four door commands, position, exit button, entry-granted/denied aliases, last-access restoration after a Home Assistant restart and no Nuki responsiveness regression. Manual clock correction +17 s to −1 s verified on beta.14.
+- SPC42 firmware 4.0.1: beta.14 connected with the built-in IV after a panel restart; Full Set, Part Set B and disarming worked consistently with global and area entities.
+
+### Known limitations
+
+- Fixed encryption only; automatic key negotiation is not supported. The transient third IV was not reproduced; custom IV support has automated tests but no physical validation on a panel requiring it. Part Set A was not enabled on the reported SPC42.
+- Actual exit-granted/denied events (3002/3003), separate FlexC reconnection tests, populated wireless journal tests and additional firmware-specific behavior remain to be validated. No access event is inferred from DRS; missed events are not backfilled.
+- Routine periodic automatic clock correction remains under observation (#52); clock changes can trigger panel-configured notifications. Automatic correction is off by default. Counter rollover width and some native-language wording remain unconfirmed.
+- Event catalogue localization, read-only user/profile/calendar discovery and configuration writes remain future work.
+
+### Contributors
+
+- Special thanks to [@ToFinToFun](https://github.com/ToFinToFun) for the event catalogue, panel journals, access control, Ethernet and clock features, Swedish translations, tests and real-panel validation.
+- Thanks to [@choupfamily](https://github.com/choupfamily) for production testing, door and Nuki feedback and clock validation; [@Ruffy121](https://github.com/Ruffy121) for German terminology review; [@indigo2gm](https://github.com/indigo2gm) for Italian translation feedback; [@sebastiannielsen](https://github.com/sebastiannielsen) for the clock request; and [@Tremora](https://github.com/Tremora) for SPC42 compatibility testing and the partial arming report.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.1.10...v1.2.0
+
+---
+
 ## [1.1.11-beta.15] - 2026-12-20
 
 ### Version
