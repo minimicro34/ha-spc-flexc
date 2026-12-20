@@ -75,6 +75,8 @@ DISCOVERY_BATCH_SIZE = 8
 AREA_DISCOVERY_MAX_ID = 64
 ZONE_DISCOVERY_MAX_ID = 512
 DOOR_DISCOVERY_MAX_ID = 128
+# Entry granted/denied and exit granted/denied.
+DOOR_ACCESS_EVENTS = frozenset({3000, 3001, 3002, 3003})
 
 # SPC zone types
 SPC_ZONE_TYPES: dict[int, str] = {

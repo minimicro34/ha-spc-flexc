@@ -563,13 +563,12 @@ DOOR_ACCESS_STATES = {
 
 
 class SpcDoorLastAccessSensor(SpcDoorSensorBase):
-    """The door's last access event (3000-3003) since Home Assistant started.
+    """The door's last observed access event (3000-3003).
 
-    Session only: nothing is stored, so it is unknown after a restart until the
-    next access event. The state is the event; the attributes are when Home
-    Assistant received it, the SPC user number as the event gives it, and the
-    user's display name from the configured user aliases when one exists. The
-    panel's user name in the event is not kept.
+    The event ID, receipt timestamp and optional SPC user number are restored
+    after a restart. The display name is resolved from current user aliases;
+    the panel's user name and card data are not kept. Events missed while
+    Home Assistant was offline are not backfilled.
     """
 
     _attr_device_class = SensorDeviceClass.ENUM

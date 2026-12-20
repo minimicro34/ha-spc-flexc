@@ -653,6 +653,7 @@ async def test_background_discovery_populates_all_object_families() -> None:
     assert coordinator._detected_area_ids == {1}
     assert coordinator._detected_zone_ids == {4}
     assert coordinator._detected_door_ids == {2}
+    coordinator._merge_door_history.assert_called_once_with(coordinator.state.doors[2])
     assert coordinator._detected_xbus_serials == {"4CADF0DA"}
     assert coordinator._ats_discovery_complete is True
     assert coordinator._area_discovery_complete is True

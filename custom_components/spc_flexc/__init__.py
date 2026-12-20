@@ -43,6 +43,7 @@ async def async_setup_entry(
     coordinator = SpcFlexCMappingGateCoordinator(hass, entry)
     await coordinator.async_restore_panel_tamper()
     await coordinator.async_restore_area_history()
+    await coordinator.async_restore_door_history()
 
     # Fast first refresh:
     # connection + PANEL_SUMMARY only.
@@ -187,6 +188,7 @@ async def async_unload_entry(
 
     if ok:
         await entry.runtime_data.async_shutdown()
+        await entry.runtime_data.async_flush_door_history()
 
     return ok
 

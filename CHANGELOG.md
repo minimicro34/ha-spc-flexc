@@ -4,6 +4,24 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Preserve the last observed door access across Home Assistant restarts and integration reloads. Store only the event ID, receipt timestamp and optional numeric user ID locally per panel entry and door; resolve aliases from current options. No change to DRS semantics, door commands or polling.
+
+### Tests
+
+- Cover storage and restoration, malformed records, event replacement, entry isolation and privacy of door access history.
+
+### Real-world validation
+
+- Beta.8/card 1.1.6: door controls visible, contact and DRS states validated, normal/free modes working and no Nuki latency regression. Beta.14: clean startup and manual clock synchronization confirmed. Momentary release, forced locking and the new history restoration still require real-panel validation.
+
+### Contributors
+
+- Thanks to [@choupfamily](https://github.com/choupfamily) for the detailed real-panel report and to [@ToFinToFun](https://github.com/ToFinToFun) for the original access-control contribution.
+
 ## [1.1.11-beta.14] - 2026-12-19
 
 ### Version

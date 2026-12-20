@@ -21,6 +21,7 @@ async def test_setup_entry_initializes_and_starts_discovery() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
 
@@ -37,6 +38,7 @@ async def test_setup_entry_initializes_and_starts_discovery() -> None:
 
     coordinator.async_restore_panel_tamper.assert_awaited_once_with()
     coordinator.async_restore_area_history.assert_awaited_once_with()
+    coordinator.async_restore_door_history.assert_awaited_once_with()
     coordinator.async_config_entry_first_refresh.assert_awaited_once_with()
     hass.config_entries.async_update_entry.assert_called_once_with(
         entry, unique_id="SPC12345678"
@@ -60,6 +62,7 @@ async def test_setup_entry_keeps_existing_serial() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
 
@@ -80,6 +83,7 @@ async def test_unload_entry_shutdown_only_after_success(unload_ok: bool) -> None
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=unload_ok)
     entry = MagicMock()
     entry.runtime_data.async_shutdown = AsyncMock()
+    entry.runtime_data.async_flush_door_history = AsyncMock()
 
     assert await async_unload_entry(hass, entry) is unload_ok
 
@@ -88,8 +92,10 @@ async def test_unload_entry_shutdown_only_after_success(unload_ok: bool) -> None
     )
     if unload_ok:
         entry.runtime_data.async_shutdown.assert_awaited_once_with()
+        entry.runtime_data.async_flush_door_history.assert_awaited_once_with()
     else:
         entry.runtime_data.async_shutdown.assert_not_awaited()
+        entry.runtime_data.async_flush_door_history.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -103,6 +109,7 @@ async def test_failed_first_refresh_closes_listener(failure: BaseException) -> N
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock(side_effect=failure)
     coordinator.async_shutdown = AsyncMock()
 
@@ -134,6 +141,7 @@ async def test_orphan_zone_cleanup_requires_complete_discovery() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = False
@@ -190,6 +198,7 @@ async def test_orphan_zone_cleanup_skips_empty_discovery() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -220,6 +229,7 @@ async def test_orphan_cleanup_preserves_active_entities() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -257,6 +267,7 @@ async def test_orphan_cleanup_removes_unavailable_entities() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -294,6 +305,7 @@ async def test_orphan_area_cleanup_removes_unavailable_area_only() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -333,6 +345,7 @@ async def test_orphan_area_cleanup_skips_empty_area_discovery() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -369,6 +382,7 @@ async def test_orphan_area_device_cleanup_removes_empty_device() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
@@ -416,6 +430,7 @@ async def test_orphan_area_device_cleanup_keeps_device_with_entities() -> None:
     coordinator = MagicMock()
     coordinator.async_restore_panel_tamper = AsyncMock()
     coordinator.async_restore_area_history = AsyncMock()
+    coordinator.async_restore_door_history = AsyncMock()
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator.data.panel.serial_number = "SPC12345678"
     coordinator._discovery_complete = True
