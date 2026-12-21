@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import weakref
 import zlib
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -247,6 +248,51 @@ async def test_handle_client_cleans_up_closed_session_and_pending_reply() -> Non
     assert isinstance(pending.exception(), FlexCConnectionError)
     writer.close.assert_called_once_with()
     writer.wait_closed.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_receiver_releases_decoded_frame_before_waiting() -> None:
+    """The receiver itself must not hold an obsolete decoded frame."""
+    client = _client()
+    wire = client._build_clone_ack(_message(), MSG_POLL)
+    parse_frame = client._parse_frame
+
+    class DecodedMessage(dict):
+        pass
+
+    references = []
+    waiting_with_released_frame = False
+
+    def parse(frame: bytes) -> dict:
+        decoded = DecodedMessage(parse_frame(frame))
+        references.append(weakref.ref(decoded))
+        return decoded
+
+    async def read(_reader) -> bytes:
+        nonlocal waiting_with_released_frame
+        if not references:
+            return wire
+        assert references[0]() is None
+        assert not hasattr(client, "_last_message")
+        assert client._command_context == _expected_context(_message())
+        waiting_with_released_frame = True
+        raise asyncio.IncompleteReadError(b"", 16)
+
+    client._parse_frame = parse
+    client._read_frame = read
+    client._send_wire = AsyncMock()
+    reader = MagicMock()
+    writer = MagicMock()
+    writer.get_extra_info.return_value = ("192.0.2.10", 12345)
+    writer.wait_closed = AsyncMock()
+
+    await client._handle_client(reader, writer)
+
+    assert waiting_with_released_frame
+    assert len(references) == 1
+    assert references[0]() is None
+    assert client._command_context is None
+    client._send_wire.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -738,11 +784,11 @@ async def test_user_lookup_releases_payload_and_chains_next_command() -> None:
     await asyncio.sleep(0)
     assert client._pending_reply is not None
     response = (
-        '<FLEXML_REPLY><REPLY_GET_USER_CONFIG RESULT="0">'
-        '<USER_CONFIG USER_ID="1" USER_NAME="Test user" '
-        'PIN="synthetic-private-value" />'
-        "</REPLY_GET_USER_CONFIG></FLEXML_REPLY>"
-    ).encode()
+        b'<FLEXML_REPLY><REPLY_GET_USER_CONFIG RESULT="0">'
+        b'<USER_CONFIG USER_ID="1" USER_NAME="Test user" '
+        b'PIN="synthetic-private-value" />'
+        b"</REPLY_GET_USER_CONFIG></FLEXML_REPLY>"
+    )
     application = response + b"\x00" * (-len(response) % 16)
     data = client._parse_frame(client._build_outbound_data(_message(), 53, application))
     assert b"synthetic-private-value" in data["plain"]
