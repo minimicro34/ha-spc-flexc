@@ -5,7 +5,8 @@ on:
     paths:
       - '.github/workflows/compatibility.yml'
       - 'requirements_dev.txt'
-      - 'custom_components/spc_flexc/flexc/connection.py'
+      - 'custom_components/spc_flexc/**/*.py'
+      - 'custom_components/spc_flexc/manifest.json'
   workflow_dispatch:
   schedule:
     - cron: '34 6 * * *'
