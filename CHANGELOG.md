@@ -14,7 +14,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Changed
 
 - Minimize unnecessary retention of decoded FlexC frame contents by retaining only the command context metadata needed for subsequent requests. Preserve acknowledgements, multipart replies, command serialization and session recovery ([#70](https://github.com/minimicro34/ha-spc-flexc/pull/70)).
-- Use the official Home Assistant pytest Bluetooth extra to keep test dependencies compatible with the matching Home Assistant environment ([#69](https://github.com/minimicro34/ha-spc-flexc/pull/69)). This does not change runtime dependencies. Manifest changes now trigger the compatibility matrix.
+- Use the official Home Assistant pytest Bluetooth extra to keep test dependencies compatible with the matching Home Assistant environment ([#69](https://github.com/minimicro34/ha-spc-flexc/pull/69)). This does not change runtime dependencies. Changes to the integration manifest or Python code now trigger the compatibility matrix.
 
 ### Tests
 
