@@ -216,10 +216,12 @@
         "description": "Une ligne par utilisateur au format ID=Nom (exemple : 9995=Home Assistant).",
         "data": {
           "user_aliases": "Alias des utilisateurs",
-          "keep_clock_in_sync": "Synchroniser automatiquement l’horloge de la centrale avec Home Assistant"
+          "keep_clock_in_sync": "Synchroniser automatiquement l’horloge de la centrale avec Home Assistant",
+          "read_calendars": "Lire les calendriers de la centrale"
         },
         "data_description": {
-          "keep_clock_in_sync": "Lorsque le décalage de l’horloge dépasse 3 secondes, la régler sur l’heure de Home Assistant, au plus une fois par heure. Le profil de commandes de l’ATS FlexC doit autoriser le réglage de l’horloge."
+          "keep_clock_in_sync": "Lorsque le décalage de l’horloge dépasse 3 secondes, la régler sur l’heure de Home Assistant, au plus une fois par heure. Le profil de commandes de l’ATS FlexC doit autoriser le réglage de l’horloge.",
+          "read_calendars": "Afficher chaque calendrier de la centrale comme une entité calendrier en lecture seule. Utilise GET_CALENDAR_CONFIG, que le profil de commandes doit autoriser. La désactivation supprime les entités calendrier."
         }
       }
     },

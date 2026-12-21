@@ -8,7 +8,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Read-only users, user profiles and calendars (#67): an optional Users diagnostic sensor (disabled by default; no PINs, card numbers or web passwords; list excluded from the recorder), a User profiles diagnostic sensor, and one calendar entity per panel calendar with week types, week times and exception days. Each part is read only while an entity showing it is enabled, at start-up, when the panel's configuration change times move and at least daily, one part per panel update; a refused command leaves only that part unavailable.
+- Optional read-only users, user profiles and calendars (#67), all off by default: an optional Users diagnostic sensor and User profiles diagnostic sensor (both disabled by default; no PINs, card numbers or web passwords), and, with the new **Read the panel calendars** option, one calendar entity per panel calendar with week types, week times and exception days. Each part is read only while it is on and an entity showing it is enabled, at start-up, when the panel's configuration change times move and at least daily, one part per panel update, each command sent once without a retry; a refused command leaves only that part unavailable, and after a failed refresh the last values are kept and marked `stale`. Lists, schedules and freshness attributes are excluded from the recorder. Calendar periods keep their real length across daylight saving changes.
 
 ### Changed
 

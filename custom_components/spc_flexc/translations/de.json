@@ -252,10 +252,12 @@
         "description": "Eine Zeile pro USER_ID=Anzeigename (z. B. 9995=Home Assistant).",
         "data": {
           "user_aliases": "Benutzernamen überschreiben",
-          "keep_clock_in_sync": "Uhr der Zentrale mit Home Assistant synchron halten"
+          "keep_clock_in_sync": "Uhr der Zentrale mit Home Assistant synchron halten",
+          "read_calendars": "Kalender der Zentrale lesen"
         },
         "data_description": {
-          "keep_clock_in_sync": "Wenn die Uhr der Zentrale mehr als 3 Sekunden abweicht, wird sie auf die Zeit von Home Assistant gestellt, höchstens einmal pro Stunde. Das Befehlsprofil des FlexC-ATS muss das Stellen der Uhr erlauben."
+          "keep_clock_in_sync": "Wenn die Uhr der Zentrale mehr als 3 Sekunden abweicht, wird sie auf die Zeit von Home Assistant gestellt, höchstens einmal pro Stunde. Das Befehlsprofil des FlexC-ATS muss das Stellen der Uhr erlauben.",
+          "read_calendars": "Jeden Kalender der Zentrale als schreibgeschützte Kalender-Entität anzeigen. Verwendet GET_CALENDAR_CONFIG, das im Befehlsprofil erlaubt sein muss. Beim Ausschalten werden die Kalender-Entitäten entfernt."
         }
       }
     },

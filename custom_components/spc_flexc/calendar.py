@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -75,6 +76,10 @@ class SpcCalendarEntity(CoordinatorEntity[SpcFlexCCoordinator], CalendarEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "calendar"
+    # The schedule as the panel keeps it: in the entity, not the recorder.
+    _unrecorded_attributes = frozenset(
+        {"week_type_now", "week_types", "weeks", "exceptions", "last_read", "stale"}
+    )
 
     def __init__(self, coordinator: SpcFlexCCoordinator, calendar_id: int) -> None:
         super().__init__(coordinator)
@@ -121,6 +126,7 @@ class SpcCalendarEntity(CoordinatorEntity[SpcFlexCCoordinator], CalendarEntity):
         if calendar is None:
             return {}
         return {
+            **self.coordinator.configuration_freshness("calendars"),
             "calendar_id": self.calendar_id,
             "week_type_now": calendar.week_type_for(dt_util.now().date()),
             # Week type (1-3) of ISO weeks 1-53, as the panel keeps it.
@@ -159,8 +165,20 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add one calendar entity per panel calendar, also ones read later."""
+    """Add one calendar entity per panel calendar, also ones read later.
+
+    Only while the calendar option is on; with it off, calendar entities
+    left from when it was on are removed and the panel is not asked.
+    """
     coordinator: SpcFlexCCoordinator = entry.runtime_data
+    if not coordinator.calendars_enabled:
+        registry = er.async_get(hass)
+        for registry_entry in er.async_entries_for_config_entry(
+            registry, entry.entry_id
+        ):
+            if registry_entry.domain == "calendar":
+                registry.async_remove(registry_entry.entity_id)
+        return
     known: set[int] = set()
 
     @callback

@@ -136,7 +136,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - Panel clock offset, administrator-confirmed manual synchronization and optional automatic correction
 - Four optional Ethernet traffic counters for received/sent packets and bytes, with localized units in the card
 - Wireless (RF) diagnostics and observed wireless events, where exposed by the panel
-- Read-only panel users (optional), user profiles and calendars, with calendars as Home Assistant calendar entities
+- Optional read-only panel users, user profiles and calendars, with calendars as Home Assistant calendar entities
 - Recent FlexC event history with descriptions from the shared 608-event catalogue
 - Eight read-only panel journals through the administrator-only Logs tab and `spc_flexc.get_log` action, including wireless, access and network logs
 
@@ -186,7 +186,7 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
 | Ethernet traffic counters | ✅ When supported by the panel; optional |
-| Users, user profiles and calendars | ✅ Read-only, where permitted; users optional |
+| Users, user profiles and calendars | ✅ Read-only, where permitted; optional, off by default |
 | Wireless (RF) diagnostics | ✅ Where reported by the panel |
 | Door contact, exit button and last access | ✅ Where supported and configured |
 | Panel logs | ✅ Administrator-only, where supported |
@@ -364,20 +364,25 @@ The bundled card displays these counters in a collapsible **Ethernet network** s
 
 ### Users, user profiles and calendars (read-only)
 
-The integration reads the panel's users, user profiles and calendars. Nothing is written to the panel.
+The integration can read the panel's users, user profiles and calendars. Nothing is written to the panel. All three are **off by default**, so an upgrade sends no new commands to the panel until you turn them on:
 
-- **Users** (diagnostic sensor, disabled by default): the number of users, with each user's number, name, user profiles, validity dates, whether a card is assigned and the keypad language as attributes. PINs, card numbers and web passwords are dropped while the reply is parsed: they are never kept, logged or shown. The users are read only while this sensor is enabled, and the list is excluded from the recorder.
-- **User profiles** (diagnostic sensor): the number of profiles, with each profile's name, areas, calendar and the doors it has a setting for.
-- **Calendars**: one calendar entity per panel calendar, showing its periods from the week types and week times. An exception day of the calendar replaces the week times on its days. A time without an end in the panel is shown as a one-minute event. The attributes hold the week types, week times and exceptions as the panel keeps them.
+- **Users** (diagnostic sensor, disabled by default): the number of users, with each user's number, name, user profiles, validity dates, whether a card is assigned and the keypad language as attributes. PINs, card numbers and web passwords are dropped while the reply is parsed: they are never kept, logged or shown. Enable the sensor under **Settings → Devices & services → SPC FlexC → Entities**.
+- **User profiles** (diagnostic sensor, disabled by default): the number of profiles, with each profile's name, areas, calendar and the doors it has a setting for. Enable it the same way.
+- **Calendars**: turn on **Read the panel calendars** in the integration options (**Configure**). One calendar entity is then added per panel calendar, also for calendars added on the panel later. Turning the option off removes the calendar entities and stops the reads.
 
-Each part is read only while an entity that shows it is enabled; the calendars are also read while none is known, to find the calendar entities to add. A part is read at start-up, again when the panel's last configuration change times (`TIME_USERS`, `TIME_SYSCFG` in the panel summary) move, and at least once a day in case a change moved neither. A change made on the panel's web page or a keypad therefore normally appears within a few panel updates.
+A calendar entity shows the periods from the panel's week types and week times; an exception day of the calendar replaces the week times on its days. A time without an end in the panel is shown as a one-minute event. Times are placed in Home Assistant's time zone: a period that crosses a daylight saving change keeps its real length, and a time in the hour skipped when the clocks go forward starts when that hour ends. **The calendars show the schedules configured in the panel. They do not show or guarantee who actually has access at a given moment**: that also depends on the users, their profiles, validity dates and the panel's own rules.
 
-The read follows the Ethernet counters in the panel update, and is skipped when the panel did not answer them. At most one part is read per update, with the normal command deadline, so an alarm command waits for at most one of these replies.
+Each part is read only while it is on and an entity showing it is enabled. A part is read at start-up, again when the panel's last configuration change times (`TIME_USERS`, `TIME_SYSCFG` in the panel summary) move, and at least once a day in case a change moved neither. A change made on the panel's web page or a keypad therefore normally appears within a few panel updates.
+
+The read follows the Ethernet counters in the panel update, and is skipped when the panel did not answer them. At most one part is read per update and each command is sent once, with the normal command deadline and no retry within the update, so an alarm command waits for at most one of these replies.
 
 - A command refused by the Command Profile (not available or not permitted) makes that part unavailable until the next FlexC session.
 - An unreadable reply, another error code, a FlexC error message or a connection failure keeps the last values and waits 15 minutes before that part is read again.
 - A reply slower than the command deadline also ends the FlexC session, so that part is then not read again until the configuration changes or a day has passed. A user list too large to arrive within the deadline therefore stays unavailable rather than delaying alarm control.
+- When a read fails after an earlier one succeeded, the entities keep the last values read and set the attribute `stale` to `true`; `last_read` shows when the values were read. A failed refresh is therefore never shown as an empty list or a calendar without periods.
 - None of these fails the update.
+
+**Who can see this.** Home Assistant has no per-entity permissions: every Home Assistant user, and every dashboard or automation, can read the state and attributes of these entities, including user names and validity dates. Enable them only if that is acceptable for your installation. The lists, schedules and `last_read`/`stale` are kept out of the recorder, so they are not stored in the history database; only the entity states (counts, current calendar period) are recorded.
 
 ### Wireless (RF) diagnostics
 

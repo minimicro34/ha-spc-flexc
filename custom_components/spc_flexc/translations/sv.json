@@ -252,10 +252,12 @@
         "description": "Ett USER_ID=Visningsnamn per rad (till exempel 9995=Home Assistant).",
         "data": {
           "user_aliases": "Ersättningsnamn för användare",
-          "keep_clock_in_sync": "Håll centralens klocka i synk med Home Assistant"
+          "keep_clock_in_sync": "Håll centralens klocka i synk med Home Assistant",
+          "read_calendars": "Läs centralens kalendrar"
         },
         "data_description": {
-          "keep_clock_in_sync": "När centralens klocka går mer än 3 sekunder fel ställs den efter Home Assistants tid, högst en gång i timmen. FlexC-ATS:ens kommandoprofil måste tillåta att klockan ställs."
+          "keep_clock_in_sync": "När centralens klocka går mer än 3 sekunder fel ställs den efter Home Assistants tid, högst en gång i timmen. FlexC-ATS:ens kommandoprofil måste tillåta att klockan ställs.",
+          "read_calendars": "Visa varje kalender i centralen som en kalenderentitet (endast läsning). Använder GET_CALENDAR_CONFIG, som kommandoprofilen måste tillåta. Stängs detta av tas kalenderentiteterna bort."
         }
       }
     },

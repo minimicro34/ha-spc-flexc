@@ -252,10 +252,12 @@
         "description": "Una riga per utente nel formato ID=Nome (ad esempio 9995=Home Assistant).",
         "data": {
           "user_aliases": "Alias degli utenti",
-          "keep_clock_in_sync": "Mantieni l’orologio della centrale sincronizzato con Home Assistant"
+          "keep_clock_in_sync": "Mantieni l’orologio della centrale sincronizzato con Home Assistant",
+          "read_calendars": "Leggi i calendari della centrale"
         },
         "data_description": {
-          "keep_clock_in_sync": "Quando l’orologio della centrale ha più di 3 secondi di scarto, viene impostato sull’ora di Home Assistant, al massimo una volta all’ora. Il profilo comandi dell’ATS FlexC deve consentire l’impostazione dell’orologio."
+          "keep_clock_in_sync": "Quando l’orologio della centrale ha più di 3 secondi di scarto, viene impostato sull’ora di Home Assistant, al massimo una volta all’ora. Il profilo comandi dell’ATS FlexC deve consentire l’impostazione dell’orologio.",
+          "read_calendars": "Mostra ogni calendario della centrale come entità calendario in sola lettura. Usa GET_CALENDAR_CONFIG, che il profilo comandi deve consentire. Disattivandolo, le entità calendario vengono rimosse."
         }
       }
     },

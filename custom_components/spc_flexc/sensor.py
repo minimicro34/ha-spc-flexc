@@ -402,7 +402,7 @@ class SpcUsersSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
     _attr_translation_key = "users"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
-    _unrecorded_attributes = frozenset({"users"})
+    _unrecorded_attributes = frozenset({"users", "last_read", "stale"})
 
     def __init__(self, coordinator: SpcFlexCCoordinator) -> None:
         super().__init__(coordinator)
@@ -426,6 +426,7 @@ class SpcUsersSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
+            **self.coordinator.configuration_freshness("users"),
             "users": [
                 {
                     "user_id": user.user_id,
@@ -439,7 +440,7 @@ class SpcUsersSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
                 for user in sorted(
                     self.coordinator.data.users.values(), key=lambda u: u.user_id
                 )
-            ]
+            ],
         }
 
 
@@ -449,6 +450,9 @@ class SpcUserProfilesSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity
     _attr_has_entity_name = True
     _attr_translation_key = "user_profiles"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Off by default, so an upgrade sends no new reads until it is enabled.
+    _attr_entity_registry_enabled_default = False
+    _unrecorded_attributes = frozenset({"profiles", "last_read", "stale"})
 
     def __init__(self, coordinator: SpcFlexCCoordinator) -> None:
         super().__init__(coordinator)
@@ -475,6 +479,7 @@ class SpcUserProfilesSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
+            **self.coordinator.configuration_freshness("user_profiles"),
             "profiles": [
                 {
                     "profile_id": profile.profile_id,
@@ -487,7 +492,7 @@ class SpcUserProfilesSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity
                     self.coordinator.data.user_profiles.values(),
                     key=lambda p: p.profile_id,
                 )
-            ]
+            ],
         }
 
 

@@ -36,6 +36,11 @@ DEFAULT_CLOCK_SYNC = False
 CLOCK_SYNC_LIMIT = 3
 CLOCK_SYNC_INTERVAL = 3600.0
 
+# Panel calendars as calendar entities: off unless the option is saved on,
+# so an upgrade sends no new reads until the user turns them on.
+CONF_CALENDARS = "read_calendars"
+DEFAULT_CALENDARS = False
+
 # Live polling
 ZONE_POLL_INTERVAL = 1.0
 ZONE_POLL_PHASE = 0.0

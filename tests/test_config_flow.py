@@ -211,6 +211,22 @@ async def test_options_keep_clock_in_sync(hass: HomeAssistant) -> None:
     assert fields["keep_clock_in_sync"].default() is True
 
 
+async def test_options_read_calendars(hass: HomeAssistant) -> None:
+    """The calendar option is off by default and can be turned on."""
+    entry = MockConfigEntry(domain=DOMAIN, title="SPC", data=OLD_DATA, options={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert fields["read_calendars"].default() is False
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"user_aliases": "", "read_calendars": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["read_calendars"] is True
+    assert entry.options["keep_clock_in_sync"] is False
+
+
 async def test_options_reject_invalid_aliases(hass: HomeAssistant) -> None:
     """Reject invalid user IDs without saving any options."""
     entry = MockConfigEntry(

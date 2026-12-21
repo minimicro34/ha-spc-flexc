@@ -22,11 +22,13 @@ from .const import (
     ATS_IDS,
     CLOCK_SYNC_INTERVAL,
     CLOCK_SYNC_LIMIT,
+    CONF_CALENDARS,
     CONF_CLOCK_SYNC,
     CONF_USER_ALIASES,
     CONFIGURATION_MAX_AGE,
     CONFIGURATION_PARTS,
     CONFIGURATION_RETRY_AFTER,
+    DEFAULT_CALENDARS,
     DEFAULT_CLOCK_SYNC,
     DEFAULT_PANEL_INTERVAL,
     DOMAIN,
@@ -475,6 +477,11 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._configuration_retry: dict[
             str, tuple[float, tuple[str | None, str | None] | None]
         ] = {}
+        # When each part was last read successfully (wall clock, for the
+        # entities), and the parts whose last read failed: their values are
+        # the last ones read, not a fresh empty answer.
+        self._configuration_read_time: dict[str, datetime] = {}
+        self._configuration_stale: set[str] = set()
         # Automatic clock setting: when it was last sent, and whether the
         # panel refused it (RESULT 65, not in the Command Profile).
         self._clock_synced_at: float | None = None
@@ -593,6 +600,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self._configuration_listeners[part] -= 1
             if part == "users" and self._configuration_listeners[part] == 0:
                 self.state.users = {}
+                self._configuration_stale.discard(part)
+                self._configuration_read_time.pop(part, None)
                 self._configuration_read_for.pop(part, None)
 
         return _unregister
@@ -600,6 +609,23 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
     def configuration_known(self, part: str) -> bool:
         """Return whether ``users``, ``user_profiles`` or ``calendars`` was read."""
         return part in self._configuration_read_for
+
+    def configuration_freshness(self, part: str) -> dict[str, Any]:
+        """Return when ``part`` was last read and whether a later read failed.
+
+        After a failed read the entities keep showing the last values read;
+        ``stale`` tells them apart from a fresh (possibly empty) answer.
+        """
+        read_time = self._configuration_read_time.get(part)
+        return {
+            "last_read": read_time.isoformat() if read_time is not None else None,
+            "stale": part in self._configuration_stale,
+        }
+
+    @property
+    def calendars_enabled(self) -> bool:
+        """Return whether the calendar option is on (off by default)."""
+        return bool(self.entry.options.get(CONF_CALENDARS, DEFAULT_CALENDARS))
 
     def _configuration_stamp(self) -> tuple[str | None, str | None]:
         """Return the panel's last user and system configuration change times."""
@@ -610,6 +636,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self, part: str, stamp: tuple[str | None, str | None], now: float
     ) -> bool:
         """Return whether ``part`` should be read in this update."""
+        if part == "calendars" and not self.calendars_enabled:
+            return False
         read = part in self._configuration_read_for
         if self._configuration_listeners[part] <= 0 and (
             # Calendars without an enabled entity: still read while none is
@@ -637,8 +665,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         Called only when the panel answered ``CMD_STATUS_PANEL`` and the
         Ethernet counter read kept the transport, so the session is usable.
 
-        - At most one part per update, with the normal command deadline, so
-          an alarm command waits for at most one configuration reply.
+        - At most one part per update, sent once with the normal command
+          deadline and never retried within the update, so an alarm command
+          waits for at most one configuration reply.
+        - Calendars only while the calendar option is on.
         - Only parts shown by an enabled entity (see
           ``register_configuration_listener``).
         - Each part is read at start-up, again when ``TIME_USERS`` or
@@ -649,9 +679,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           stops that part for the FlexC session that gave it and clears it; a
           new session tries again.
         - An unreadable reply, another error code, a FlexC error message or a
-          connection failure
-          keeps the last values and waits ``CONFIGURATION_RETRY_AFTER`` before
-          that part is read again.
+          connection failure keeps the last values, marks them stale (see
+          ``configuration_freshness``) and waits ``CONFIGURATION_RETRY_AFTER``
+          before that part is read again.
         - A reply slower than the command deadline (which also ends the
           FlexC session) keeps the last values and waits until the change
           times move or ``CONFIGURATION_MAX_AGE`` has passed, so a panel whose
@@ -673,9 +703,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         }[part]
         description = part.replace("_", " ")
         try:
-            value = await async_retry_read_once(
-                read, description=f"reading {description}"
-            )
+            # Sent once, never retried within the update: one reply waits at
+            # most the command deadline, and a lost connection is left to the
+            # next update rather than reconnected here.
+            value = await read()
         except (FlexMLError, FlexCCommandError) as err:
             if isinstance(err, FlexCCommandTimeout):
                 # The reply did not arrive within the command deadline, which
@@ -684,6 +715,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     now + CONFIGURATION_MAX_AGE,
                     stamp,
                 )
+                self._mark_configuration_stale(part)
                 _LOGGER.warning(
                     "Panel %s not read (%s); not trying again until the panel "
                     "configuration changes or for %d hours",
@@ -710,6 +742,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     now + CONFIGURATION_RETRY_AFTER,
                     None,
                 )
+                self._mark_configuration_stale(part)
                 # Never log the reply: it may hold personal data.
                 _LOGGER.info(
                     "Panel %s not read (%s); trying again in %d minutes",
@@ -720,6 +753,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             return
         except FlexCError as err:
             self._configuration_retry[part] = (now + CONFIGURATION_RETRY_AFTER, None)
+            self._mark_configuration_stale(part)
             _LOGGER.info(
                 "Panel %s not read (%s); trying again in %d minutes",
                 description,
@@ -728,6 +762,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             )
             return
         self._configuration_retry.pop(part, None)
+        self._configuration_stale.discard(part)
         if part == "users":
             if self._configuration_listeners[part] <= 0:
                 return
@@ -738,8 +773,16 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self.state.calendars, self.state.calendar_exceptions = value
         self._configuration_read_for[part] = stamp
         self._configuration_read_at[part] = now
+        self._configuration_read_time[part] = dt_util.utcnow()
+
+    def _mark_configuration_stale(self, part: str) -> None:
+        """Mark the values kept after a failed read as not refreshed."""
+        if part in self._configuration_read_for:
+            self._configuration_stale.add(part)
 
     def _clear_configuration(self, part: str) -> None:
+        self._configuration_stale.discard(part)
+        self._configuration_read_time.pop(part, None)
         if part == "users":
             self.state.users = {}
         elif part == "user_profiles":

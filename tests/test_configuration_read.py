@@ -1,6 +1,7 @@
 """Read-only users, user profiles and calendars (CMD_GET_*_CONFIG)."""
 
-from datetime import date, datetime, timedelta
+import asyncio
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -259,6 +260,9 @@ def _coordinator(
     coordinator._configuration_read_at = {}
     coordinator._configuration_unsupported_generation = {}
     coordinator._configuration_retry = {}
+    coordinator._configuration_read_time = {}
+    coordinator._configuration_stale = set()
+    coordinator.calendars_enabled = True
     coordinator.client.session_generation = 1
     coordinator.client.async_get_users = AsyncMock(
         return_value=parse_users(USERS_REPLY)
@@ -277,6 +281,12 @@ def _coordinator(
     )
     coordinator._configuration_due = lambda part, stamp, now: (
         SpcFlexCCoordinator._configuration_due(coordinator, part, stamp, now)
+    )
+    coordinator._mark_configuration_stale = lambda part: (
+        SpcFlexCCoordinator._mark_configuration_stale(coordinator, part)
+    )
+    coordinator.configuration_freshness = lambda part: (
+        SpcFlexCCoordinator.configuration_freshness(coordinator, part)
     )
     return coordinator
 
@@ -497,9 +507,9 @@ async def test_failed_read_keeps_the_values_and_waits(monkeypatch, error) -> Non
     # Profiles first, then the calendars fail.
     for _ in range(2):
         await _read(coordinator)
-    # A connection error is retried once inside the same read.
+    # Sent once: not retried within the update, also after a lost connection.
     asked = coordinator.client.async_get_calendars.await_count
-    assert asked in (1, 2)
+    assert asked == 1
     assert set(coordinator.state.calendars) == {2, 3}
     assert "calendars" not in coordinator._configuration_unsupported_generation
 
@@ -557,6 +567,10 @@ def _entity_coordinator() -> MagicMock:
     coordinator.data = SpcState()
     coordinator.last_update_success = True
     coordinator.configuration_known = lambda part: part in known
+    coordinator.configuration_freshness = lambda part: {
+        "last_read": None,
+        "stale": False,
+    }
     known: set[str] = set()
     coordinator.known = known
     return coordinator
@@ -611,7 +625,8 @@ async def test_entities_register_while_enabled(make, part) -> None:
 def test_user_profiles_sensor() -> None:
     coordinator = _entity_coordinator()
     sensor = SpcUserProfilesSensor(coordinator)
-    assert sensor.entity_registry_enabled_default is True
+    # Off by default: an upgrade sends no new reads until it is enabled.
+    assert sensor.entity_registry_enabled_default is False
     assert sensor.available is False
     coordinator.data.user_profiles = parse_user_profiles(PROFILES_REPLY)
     coordinator.known.add("user_profiles")
@@ -719,3 +734,246 @@ def test_reply_without_flexml_reply_logs_no_content(caplog) -> None:
         FlexCClient._decode_application(secret + b"\x00")
     assert "0BADF00D" not in caplog.text
     assert secret.hex(" ")[:20] not in caplog.text
+
+
+# --- Daylight saving time --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("day", "times", "start", "end"),
+    [
+        # Clocks forward on 29 March 2026: 02:00-03:00 never happens.
+        (date(2026, 3, 29), ("01:30", "02:30"), "00:30", "01:00"),
+        (date(2026, 3, 29), ("02:30", "03:30"), "01:00", "01:30"),
+        (date(2026, 3, 29), ("02:15", "02:45"), "01:00", "01:01"),
+        (date(2026, 3, 29), ("02:30", "03:00"), "01:00", "01:01"),
+        (date(2026, 3, 29), ("01:00", "04:00"), "00:00", "02:00"),
+        # Clocks back on 25 October 2026: 02:00-03:00 happens twice.
+        (date(2026, 10, 25), ("02:30", "03:00"), "00:30", "02:00"),
+        (date(2026, 10, 25), ("01:00", "04:00"), "23:00", "03:00"),
+        # Overnight across the change.
+        (date(2026, 3, 28), ("22:00", "06:00"), "21:00", "04:00"),
+        (date(2026, 10, 24), ("22:00", "06:00"), "20:00", "05:00"),
+    ],
+)
+def test_periods_across_daylight_saving_changes(day, times, start, end) -> None:
+    period_start, period_end = period_times(day, CalendarPeriod(*times), TZ)
+    assert period_start.astimezone(UTC).strftime("%H:%M") == start
+    assert period_end.astimezone(UTC).strftime("%H:%M") == end
+    assert period_end.astimezone(UTC) > period_start.astimezone(UTC)
+
+
+def test_calendar_events_never_end_before_they_start_in_any_week_of_the_year() -> None:
+    calendars, _ = parse_calendar_config(CALENDAR_REPLY)
+    calendar = calendars[2]
+    for week_type in calendar.weeks:
+        for day in calendar.weeks[week_type]:
+            calendar.weeks[week_type][day] = [
+                CalendarPeriod("01:30", "02:30"),
+                CalendarPeriod("02:15", "02:45"),
+                CalendarPeriod("02:30", "03:00"),
+                CalendarPeriod("23:00", "02:30"),
+            ]
+    start = datetime(2026, 1, 1, tzinfo=TZ)
+    events = calendar_events(calendar, start, start + timedelta(days=365), [])
+    assert events
+    for event in events:
+        assert event.end.astimezone(UTC) > event.start.astimezone(UTC)
+
+
+# --- Failed refresh: last values kept and marked stale --------------------------
+
+
+@pytest.mark.asyncio
+async def test_failed_refresh_is_marked_stale_not_empty(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(listeners=0, profile_listeners=0)
+    await _read(coordinator)
+    fresh = coordinator.configuration_freshness("calendars")
+    assert fresh["stale"] is False
+    assert fresh["last_read"] is not None
+
+    coordinator.state.panel.raw["TIME_SYSCFG"] = "2"
+    coordinator.client.async_get_calendars = AsyncMock(
+        side_effect=FlexCConnectionError("lost")
+    )
+    await _read(coordinator)
+    # The schedule read before is kept, not replaced by an empty one, and the
+    # entities can tell it was not refreshed.
+    assert set(coordinator.state.calendars) == {2, 3}
+    assert coordinator.state.calendar_exceptions
+    assert coordinator.configuration_freshness("calendars") == {
+        "last_read": fresh["last_read"],
+        "stale": True,
+    }
+
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    coordinator.client.async_get_calendars = AsyncMock(
+        return_value=parse_calendar_config(CALENDAR_REPLY)
+    )
+    await _read(coordinator)
+    assert coordinator.configuration_freshness("calendars")["stale"] is False
+
+
+@pytest.mark.asyncio
+async def test_failed_first_read_is_unknown_not_stale() -> None:
+    coordinator = _coordinator(listeners=0, calendar_listeners=0)
+    coordinator.client.async_get_user_profiles = AsyncMock(
+        side_effect=FlexMLError("unreadable")
+    )
+    await _read(coordinator)
+    assert coordinator._configuration_due("user_profiles", ("1", "1"), 0) is False
+    assert "user_profiles" not in coordinator._configuration_read_for
+    assert coordinator.configuration_freshness("user_profiles") == {
+        "last_read": None,
+        "stale": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_refused_part_is_not_stale_but_cleared() -> None:
+    coordinator = _coordinator(listeners=0, calendar_listeners=0)
+    await _read(coordinator)
+    coordinator.state.panel.raw["TIME_USERS"] = "2"
+    coordinator.client.async_get_user_profiles = AsyncMock(
+        side_effect=FlexMLReplyError("refused", code="65")
+    )
+    await _read(coordinator)
+    assert coordinator.state.user_profiles == {}
+    assert coordinator.configuration_freshness("user_profiles") == {
+        "last_read": None,
+        "stale": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_successive_changes_are_each_read() -> None:
+    coordinator = _coordinator(listeners=0, profile_listeners=0)
+    await _read(coordinator)
+    for stamp in ("2", "3", "4"):
+        coordinator.state.panel.raw["TIME_SYSCFG"] = stamp
+        await _read(coordinator)
+        await _read(coordinator)
+    assert coordinator.client.async_get_calendars.await_count == 4
+    assert coordinator._configuration_read_for["calendars"] == ("1", "4")
+
+
+# --- Calendar option --------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_calendars_are_not_read_while_the_option_is_off() -> None:
+    coordinator = _coordinator(listeners=0, profile_listeners=0)
+    coordinator.calendars_enabled = False
+    for _ in range(3):
+        await _read(coordinator)
+    assert _awaits(coordinator) == (0, 0, 0)
+    assert coordinator.state.calendars == {}
+
+
+@pytest.mark.asyncio
+async def test_calendar_setup_with_the_option_off_adds_nothing_and_removes_old(
+    monkeypatch,
+) -> None:
+    coordinator = _entity_coordinator()
+    coordinator.calendars_enabled = False
+    coordinator.data.calendars, _ = parse_calendar_config(CALENDAR_REPLY)
+    entry = MagicMock()
+    entry.entry_id = "entry"
+    entry.runtime_data = coordinator
+    old = [
+        MagicMock(domain="calendar", entity_id="calendar.old"),
+        MagicMock(domain="sensor", entity_id="sensor.keep"),
+    ]
+    registry = MagicMock()
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.calendar.er.async_get", lambda hass: registry
+    )
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.calendar.er.async_entries_for_config_entry",
+        lambda reg, entry_id: old,
+    )
+    added: list = []
+    await calendar_setup_entry(MagicMock(), entry, added.extend)
+    assert added == []
+    registry.async_remove.assert_called_once_with("calendar.old")
+    coordinator.async_add_listener.assert_not_called()
+
+
+def test_configuration_attributes_stay_out_of_the_recorder() -> None:
+    assert {"week_types", "weeks", "exceptions"} <= (
+        SpcCalendarEntity._unrecorded_attributes
+    )
+    assert "profiles" in SpcUserProfilesSensor._unrecorded_attributes
+    assert "users" in SpcUsersSensor._unrecorded_attributes
+
+
+# --- Contention with polling and alarm commands -------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_alarm_command_waits_for_at_most_one_configuration_reply() -> None:
+    """A slow configuration reply holds the shared lock for one command only."""
+    lock = asyncio.Lock()
+    release = asyncio.Event()
+    order: list[str] = []
+    coordinator = _coordinator(listeners=0)
+
+    async def slow_profiles():
+        order.append("profiles sent")
+        await release.wait()
+        order.append("profiles answered")
+        return parse_user_profiles(PROFILES_REPLY)
+
+    coordinator.client.async_get_user_profiles = slow_profiles
+
+    async def panel_update() -> None:
+        async with lock:
+            order.append("poll")
+            await _read(coordinator)
+
+    async def alarm_command() -> None:
+        async with lock:
+            order.append("alarm command")
+
+    update = asyncio.create_task(panel_update())
+    await asyncio.sleep(0)
+    command = asyncio.create_task(alarm_command())
+    await asyncio.sleep(0)
+    assert not command.done()
+    release.set()
+    await asyncio.gather(update, command)
+    # One part per update: the calendars wait for the next update, so the
+    # alarm command follows the profile reply directly.
+    assert order == ["poll", "profiles sent", "profiles answered", "alarm command"]
+    assert coordinator.client.async_get_calendars.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_polling_resumes_after_a_configuration_timeout(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    lock = asyncio.Lock()
+    coordinator = _coordinator(listeners=0, profile_listeners=0)
+    coordinator.client.async_get_calendars = AsyncMock(
+        side_effect=FlexCCommandTimeout("timeout")
+    )
+    polls: list[int] = []
+
+    async def panel_update(number: int) -> None:
+        async with lock:
+            polls.append(number)
+            await _read(coordinator)
+
+    for number in range(5):
+        await panel_update(number)
+        clock[0] += 60
+    # Every update ran; the timed-out read was sent once, not on every update.
+    assert polls == [0, 1, 2, 3, 4]
+    assert coordinator.client.async_get_calendars.await_count == 1
+    assert not lock.locked()
