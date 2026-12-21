@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/compatibility.yml'
+      - 'requirements_dev.txt'
   workflow_dispatch:
   schedule:
     - cron: '34 6 * * *'

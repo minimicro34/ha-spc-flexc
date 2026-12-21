@@ -5,3 +5,7 @@ pytest-homeassistant>=2026.11.0
 mypy
 types-python-dateutil
 pycryptodome
+# Temporary: pytest-homeassistant patches habluetooth.util.recover_adapter,
+# removed in habluetooth 10.0.0 (Bluetooth-Devices/habluetooth#644).
+# Remove once the supported pytest environments no longer require that symbol.
+habluetooth==9.0.0

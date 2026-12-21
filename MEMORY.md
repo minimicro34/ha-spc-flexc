@@ -146,3 +146,7 @@ Voluptuous schemas remain in use; targeted typing exceptions accommodate HA 2026
 Automated compatibility tests validate the selected Home Assistant environments; the supported minimum is an explicit maintainer policy. These tests do not replace real-hardware validation or prove that untested older versions are incompatible.
 
 For permanent validation, support and release rules, see AGENTS.md and CONTRIBUTING.md. Consult the generated [COMPATIBILITY.md](https://github.com/minimicro34/ha-spc-flexc/blob/compatibility-report/COMPATIBILITY.md) for automated results rather than recording changing CI metrics here.
+
+### Temporary test environment constraint
+
+On 2026-12-21, the unchanged v1.2.0 commit failed during the Home Assistant test fixture setup after `habluetooth` 10.0.0 removed `habluetooth.util.recover_adapter` ([upstream PR #644](https://github.com/Bluetooth-Devices/habluetooth/pull/644)). The official pytest environments still patch this symbol. Temporarily constrain the development-only dependency to the previously working 9.0.0; do not change the integration manifest or production dependencies. Revisit the constraint when the supported matching Home Assistant/pytest environments no longer require the removed symbol, and verify the full compatibility matrix before removing it. Changes to development requirements trigger the compatibility workflow on pull requests.
