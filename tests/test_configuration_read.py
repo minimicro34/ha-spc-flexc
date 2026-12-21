@@ -383,7 +383,10 @@ def test_listeners_and_users_dropped_on_the_last() -> None:
     coordinator._configuration_listeners = dict.fromkeys(CONFIGURATION_PARTS, 0)
     coordinator._configuration_read_for = {"users": ("1", "1")}
     coordinator._configuration_retry = {"users": (5000.0, ("1", "1"))}
+    coordinator._configuration_stale = {"users"}
+    coordinator._configuration_read_time = {}
     first = SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")
+    assert coordinator._configuration_stale == set()
     # Enabling the sensor reads at once, also after an earlier failure.
     assert "users" not in coordinator._configuration_retry
     second = SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")

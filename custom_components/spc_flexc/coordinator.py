@@ -595,6 +595,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             # also after an earlier failure.
             self._configuration_read_for.pop(part, None)
             self._configuration_retry.pop(part, None)
+            self._configuration_stale.discard(part)
 
         def _unregister() -> None:
             self._configuration_listeners[part] -= 1
