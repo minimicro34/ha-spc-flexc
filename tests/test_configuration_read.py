@@ -262,6 +262,7 @@ def _coordinator(
     coordinator._configuration_retry = {}
     coordinator._configuration_read_time = {}
     coordinator._configuration_stale = set()
+    coordinator._configuration_timeouts = {}
     coordinator.calendars_enabled = True
     coordinator.client.session_generation = 1
     coordinator.client.async_get_users = AsyncMock(
@@ -543,22 +544,36 @@ async def test_transport_failure_waits_for_a_change_or_a_day(monkeypatch) -> Non
         side_effect=FlexCCommandTimeout("timeout")
     )
     await _read(coordinator)
-    # A reply too slow for the deadline also ends the session: not again
-    # every 15 minutes.
-    clock[0] += CONFIGURATION_RETRY_AFTER * 4
+    # A first timeout, also on the very first read, waits like any failure.
+    clock[0] += CONFIGURATION_RETRY_AFTER - 1
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 1
+    clock[0] += 1
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 2
+    # A second in a row: the reply is too slow for the deadline, which also
+    # ends the session, so not again every 15 minutes.
+    clock[0] += CONFIGURATION_RETRY_AFTER * 4
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 2
     # A configuration change tries again.
     coordinator.state.panel.raw["TIME_USERS"] = "2"
     await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 2
+    assert coordinator.client.async_get_users.await_count == 3
     # So does a day without a change.
     clock[0] += CONFIGURATION_MAX_AGE - 1
     await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 2
+    assert coordinator.client.async_get_users.await_count == 3
     clock[0] += 1
     await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 3
+    assert coordinator.client.async_get_users.await_count == 4
+    # A successful read starts the count again.
+    coordinator.client.async_get_users = AsyncMock(
+        return_value=parse_users(USERS_REPLY)
+    )
+    coordinator.state.panel.raw["TIME_USERS"] = "3"
+    await _read(coordinator)
+    assert "users" not in coordinator._configuration_timeouts
 
 
 # --- Entities ------------------------------------------------------------------
@@ -956,7 +971,7 @@ async def test_alarm_command_waits_for_at_most_one_configuration_reply() -> None
 
 
 @pytest.mark.asyncio
-async def test_polling_resumes_after_a_configuration_timeout(monkeypatch) -> None:
+async def test_polling_resumes_after_configuration_timeouts(monkeypatch) -> None:
     clock = [1000.0]
     monkeypatch.setattr(
         "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
@@ -973,10 +988,11 @@ async def test_polling_resumes_after_a_configuration_timeout(monkeypatch) -> Non
             polls.append(number)
             await _read(coordinator)
 
-    for number in range(5):
+    for number in range(40):
         await panel_update(number)
         clock[0] += 60
-    # Every update ran; the timed-out read was sent once, not on every update.
-    assert polls == [0, 1, 2, 3, 4]
-    assert coordinator.client.async_get_calendars.await_count == 1
+    # Every update ran; the timed-out read was sent twice in 40 minutes (the
+    # second after 15 minutes), not on every update.
+    assert polls == list(range(40))
+    assert coordinator.client.async_get_calendars.await_count == 2
     assert not lock.locked()

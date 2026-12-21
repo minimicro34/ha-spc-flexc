@@ -482,6 +482,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         # the last ones read, not a fresh empty answer.
         self._configuration_read_time: dict[str, datetime] = {}
         self._configuration_stale: set[str] = set()
+        # Timeouts in a row per part (see _async_read_configuration_locked).
+        self._configuration_timeouts: dict[str, int] = {}
         # Automatic clock setting: when it was last sent, and whether the
         # panel refused it (RESULT 65, not in the Command Profile).
         self._clock_synced_at: float | None = None
@@ -683,10 +685,11 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           connection failure keeps the last values, marks them stale (see
           ``configuration_freshness``) and waits ``CONFIGURATION_RETRY_AFTER``
           before that part is read again.
-        - A reply slower than the command deadline (which also ends the
-          FlexC session) keeps the last values and waits until the change
-          times move or ``CONFIGURATION_MAX_AGE`` has passed, so a panel whose
-          reply is too slow does not lose its session again and again.
+        - A first reply slower than the command deadline (which also ends
+          the FlexC session) waits like the failures above. A second in a row
+          keeps the last values and waits until the change times move or
+          ``CONFIGURATION_MAX_AGE`` has passed, so a panel whose reply is too
+          slow does not lose its session again and again.
         - Nothing here fails the update.
         """
         now = time.monotonic()
@@ -709,9 +712,13 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             # next update rather than reconnected here.
             value = await read()
         except (FlexMLError, FlexCCommandError) as err:
-            if isinstance(err, FlexCCommandTimeout):
-                # The reply did not arrive within the command deadline, which
-                # also ended the session: do not end it again on every retry.
+            if isinstance(err, FlexCCommandTimeout) and (
+                self._configuration_timeouts.get(part, 0) >= 1
+            ):
+                # A second reply in a row did not arrive within the command
+                # deadline, which also ends the session: the reply is too
+                # slow, so do not end the session again on every retry.
+                self._configuration_timeouts[part] += 1
                 self._configuration_retry[part] = (
                     now + CONFIGURATION_MAX_AGE,
                     stamp,
@@ -737,8 +744,11 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     err,
                 )
             else:
-                # Another error code, an unreadable reply, or a FlexC error
-                # message that cannot be told apart from a passing fault.
+                # Another error code, an unreadable reply, a FlexC error
+                # message that cannot be told apart from a passing fault, or a
+                # first timeout (also on the very first read).
+                if isinstance(err, FlexCCommandTimeout):
+                    self._configuration_timeouts[part] = 1
                 self._configuration_retry[part] = (
                     now + CONFIGURATION_RETRY_AFTER,
                     None,
@@ -763,6 +773,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             )
             return
         self._configuration_retry.pop(part, None)
+        self._configuration_timeouts.pop(part, None)
         self._configuration_stale.discard(part)
         if part == "users":
             if self._configuration_listeners[part] <= 0:
