@@ -598,12 +598,14 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self._configuration_read_for.pop(part, None)
             self._configuration_retry.pop(part, None)
             self._configuration_stale.discard(part)
+            self._configuration_timeouts.pop(part, None)
 
         def _unregister() -> None:
             self._configuration_listeners[part] -= 1
             if part == "users" and self._configuration_listeners[part] == 0:
                 self.state.users = {}
                 self._configuration_stale.discard(part)
+                self._configuration_timeouts.pop(part, None)
                 self._configuration_read_time.pop(part, None)
                 self._configuration_read_for.pop(part, None)
 
@@ -749,6 +751,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 # first timeout (also on the very first read).
                 if isinstance(err, FlexCCommandTimeout):
                     self._configuration_timeouts[part] = 1
+                else:
+                    self._configuration_timeouts.pop(part, None)
                 self._configuration_retry[part] = (
                     now + CONFIGURATION_RETRY_AFTER,
                     None,
@@ -763,6 +767,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
             return
         except FlexCError as err:
+            self._configuration_timeouts.pop(part, None)
             self._configuration_retry[part] = (now + CONFIGURATION_RETRY_AFTER, None)
             self._mark_configuration_stale(part)
             _LOGGER.info(
@@ -793,6 +798,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self._configuration_stale.add(part)
 
     def _clear_configuration(self, part: str) -> None:
+        self._configuration_timeouts.pop(part, None)
         self._configuration_stale.discard(part)
         self._configuration_read_time.pop(part, None)
         if part == "users":

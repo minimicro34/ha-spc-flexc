@@ -996,3 +996,40 @@ async def test_polling_resumes_after_configuration_timeouts(monkeypatch) -> None
     assert polls == list(range(40))
     assert coordinator.client.async_get_calendars.await_count == 2
     assert not lock.locked()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "between",
+    [
+        FlexCConnectionError("lost"),
+        FlexMLError("unreadable"),
+        FlexCCommandError("0xFF"),
+    ],
+)
+async def test_timeouts_count_only_in_a_row(monkeypatch, between) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = clock[0]
+    timeout = FlexCCommandTimeout("timeout")
+    coordinator.client.async_get_users = AsyncMock(
+        side_effect=[timeout, between, timeout, parse_users(USERS_REPLY)]
+    )
+    for _ in range(3):
+        await _read(coordinator)
+        clock[0] += CONFIGURATION_RETRY_AFTER
+    # The second timeout was not in a row, so it waits 15 minutes, not a day.
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 4
+    assert set(coordinator.state.users) == {1, 15}
+
+
+def test_re_enabling_the_users_sensor_starts_the_timeout_count_again() -> None:
+    coordinator = _coordinator()
+    coordinator._configuration_timeouts = {"users": 1}
+    SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")
+    assert coordinator._configuration_timeouts == {}
