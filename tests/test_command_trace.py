@@ -60,7 +60,13 @@ async def test_trace_counts_ack_data_event_and_poll_without_logging(
         for message_id in (MSG_DATA_ACK, MSG_EVENT, MSG_POLL, MSG_DATA):
             message = {
                 "message_id": message_id,
+                "protocol_id": 0x46,
+                "version": 1,
+                "connection_id": 3,
+                "spt_sequence": 4,
                 "rct_sequence": 2,
+                "spt_account": 5,
+                "rct_identifier": 6,
                 "app_data": b"",
             }
             await client._handle_message(message)
