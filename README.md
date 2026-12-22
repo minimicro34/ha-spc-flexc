@@ -45,7 +45,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Reconfiguration](#reconfiguration)
 - [Available entities](#available-entities)
   - [Doors](#doors)
-  - [Ethernet traffic counters](#ethernet-traffic-counters-optional)
+  - [Ethernet traffic counters](#ethernet-traffic-counters)
   - [Wireless (RF) diagnostics](#wireless-rf-diagnostics)
   - [Recent FlexC events](#flexc-event-id-diagnostics-optional)
 - [SPC FlexC Card](#spc-flexc-card)
@@ -183,7 +183,7 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Per-zone intrusion attributes | ✅ |
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
-| Ethernet traffic counters | ✅ When supported by the panel; optional |
+| Ethernet traffic counters | ✅ When supported by the panel; enabled by default |
 | Wireless (RF) diagnostics | ✅ Where reported by the panel |
 | Door contact, exit button and last access | ✅ Where supported and configured |
 | Panel logs | ✅ Administrator-only, where supported |
@@ -349,15 +349,15 @@ Availability is hardware- and firmware-dependent.
 
 The **Panel status diagnostics** sensor exposes the timestamp of the latest successful `CMD_STATUS_PANEL` snapshot, with `system_alerts` and `ethernet` attributes. The bundled card shows these in a collapsible System section. Active conditions, latched alerts, inhibition and isolation are separate flags; a clear bit is not proof that the corresponding hardware is installed. This snapshot is distinct from real-time event-driven fault entities. Missing or failed reads leave the snapshot unknown without clearing existing fault entities. Ethernet values are reported configuration, not a connectivity test. No additional polling command or configuration write is introduced.
 
-### Ethernet traffic counters (optional)
+### Ethernet traffic counters
 
 Four diagnostic sensors show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one raw or cumulative Ethernet counter sensor is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
 
 The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. A 32-bit rollover of transmitted bytes was reported on SPC4300 firmware 3.14.1; the width of the other counters remains unconfirmed. If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
 
-Four additional optional estimated cumulative sensors count traffic observed after the initial complete sample, starting at zero. They preserve their totals across Home Assistant restarts. A plausible isolated 32-bit TX bytes rollover is accounted for only during continuous observation; simultaneous decreases of all four counters or a dated observed boot event are treated as a reset. Unknown decreases and long gaps may lose increments rather than inventing traffic. These estimates are not exact lifetime totals. The original entities and Recorder statistics are unchanged.
+Four additional estimated cumulative sensors count traffic observed after the initial complete sample, starting at zero. They preserve their totals across Home Assistant restarts. A plausible isolated 32-bit TX bytes rollover is accounted for only during continuous observation; simultaneous decreases of all four counters or a dated observed boot event are treated as a reset. Unknown decreases and long gaps may lose increments rather than inventing traffic. These estimates are not exact lifetime totals. The original entities and Recorder statistics are unchanged.
 
-Two optional boot diagnostics show the last dated FlexC system boot event actually observed and the elapsed time since it. Neither is a native uptime counter; a missed event may leave the last observed date stale. There is no automatic panel journal read or new network command. All ten Ethernet and boot diagnostic entities are enabled by default for new registry entries. Existing enabled or disabled registry choices are preserved; users can disable any diagnostic entity. A new installation therefore performs the existing read-only Ethernet polling by default when supported, without increasing its frequency or adding a command.
+Two boot diagnostics show the last dated FlexC system boot event actually observed and the elapsed time since it. Neither is a native uptime counter; a missed event may leave the last observed date stale. There is no automatic panel journal read or new network command. All ten Ethernet and boot diagnostic entities are enabled by default for new registry entries. Existing enabled or disabled registry choices are preserved; users can disable any diagnostic entity. A new installation therefore performs the existing read-only Ethernet polling by default when supported, without increasing its frequency or adding a command.
 
 The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
 
