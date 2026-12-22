@@ -699,7 +699,7 @@ test("Ethernet counters use panel-scoped registry IDs, preserve zero and disting
   ];
   const html = card._renderEthernetCounters();
   assert.match(html, /data-system-detail-key="ethernet-counters"/);
-  assert.match(html, /network.available_count:2/);
+  assert.match(html, /network.raw_count:2/);
   assert.match(html, /0 network\.unit\.packet\.other/);
   assert.match(html, /12\.5 network\.unit\.MB/);
   assert.match(html, /system.state_unknown/);
@@ -713,7 +713,7 @@ test("Ethernet counters show activation guidance when absent, not when scope is 
   card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
   card._scopedStates = () => [];
   card._panelEntityIds = () => new Set();
-  assert.match(card._renderEthernetCounters(), /network.available_count:0/);
+  assert.match(card._renderEthernetCounters(), /network.raw_count:0/);
   assert.match(card._renderEthernetCounters(), /network.enable_hint/);
   card._panelEntityIds = () => null;
   assert.match(card._renderEthernetCounters(), /system.state_unknown/);
@@ -1020,7 +1020,7 @@ test("Ethernet cumulative rows and boot diagnostics stay panel scoped", () => {
   const card = new (cardClass())();
   card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
   card._panelEntityIds = () => new Set(["sensor.total", "sensor.boot", "sensor.age"]);
-  card._formatDateTime = (value) => value === "unknown" ? null : value;
+  card._formatDateTime = (value) => value && value !== "unknown" ? value : null;
   card._scopedStates = () => [
     { entityId: "sensor.total", registryEntry: { unique_id: "panel_a_ethernet_tx_packets_total" }, stateObj: { state: "4294967297", attributes: { unit_of_measurement: "packets" } } },
     { entityId: "sensor.boot", registryEntry: { unique_id: "panel_a_last_observed_boot" }, stateObj: { state: "2026-01-01T00:00:00Z", attributes: {} } },
@@ -1028,10 +1028,49 @@ test("Ethernet cumulative rows and boot diagnostics stay panel scoped", () => {
     { entityId: "sensor.foreign", registryEntry: { unique_id: "panel_b_ethernet_rx_bytes_total" }, stateObj: { state: "987654321", attributes: { unit_of_measurement: "B" } } },
   ];
   const html = card._renderEthernetCounters();
-  assert.match(html, /network.available_count:0/);
+  assert.match(html, /network.raw_count:0/);
   assert.match(html, /network.total_title/);
   assert.match(html, /network.unit.packet.other/);
-  assert.match(html, /2026-01-01T00:00:00Z/);
-  assert.match(html, /3600 s/);
+  assert.match(html, /network.total_count:1/);
+  assert.doesNotMatch(html, /2026-01-01T00:00:00Z|3600 s|network.last_boot/);
+  const boot = card._renderPanelBoot();
+  assert.match(boot, /2026-01-01T00:00:00Z/);
+  assert.match(boot, /3600 s/);
   assert.doesNotMatch(html, /987654321/);
+});
+
+test("Ethernet availability counts all four raw and all four cumulative counters independently", () => {
+  const card = new (cardClass())();
+  card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
+  const states = ["tx_packets", "tx_bytes", "rx_packets", "rx_bytes"].flatMap(key =>
+    ["", "_total"].map(suffix => ({
+      entityId: `sensor.${key}${suffix}`,
+      registryEntry: { unique_id: `panel_a_ethernet_${key}${suffix}` },
+      stateObj: { state: "0", attributes: { unit_of_measurement: key.endsWith("bytes") ? "B" : "packets" } },
+    }))
+  );
+  card._panelEntityIds = () => new Set(states.map(({ entityId }) => entityId));
+  card._scopedStates = () => states;
+  assert.match(card._renderEthernetCounters(), /network.raw_count:4 · network.total_count:4/);
+  states[1].stateObj.state = "unavailable";
+  assert.match(card._renderEthernetCounters(), /network.raw_count:4 · network.total_count:3/);
+  assert.doesNotMatch(card._renderEthernetCounters(), /network.enable_hint/);
+});
+
+test("Observed boot distinguishes missing and unknown, independently of Ethernet", () => {
+  const card = new (cardClass())();
+  card._t = key => key;
+  card._scopedStates = () => [
+    { entityId: "sensor.boot", registryEntry: { unique_id: "panel_a_last_observed_boot" }, stateObj: { state: "unknown", attributes: {} } },
+    { entityId: "sensor.other_age", registryEntry: { unique_id: "panel_b_observed_boot_age" }, stateObj: { state: "98765", attributes: {} } },
+  ];
+  card._panelEntityIds = () => new Set(["sensor.boot"]);
+  const html = card._renderPanelBoot();
+  assert.match(html, /data-system-detail-key="panel-boot"/);
+  assert.match(html, /system.state_unknown/);
+  assert.match(html, /system.entity_missing/);
+  assert.match(html, /network.enable_hint/);
+  assert.doesNotMatch(html, /98765/);
+  card._panelEntityIds = () => null;
+  assert.doesNotMatch(card._renderPanelBoot(), /network.enable_hint|system.entity_missing/);
 });

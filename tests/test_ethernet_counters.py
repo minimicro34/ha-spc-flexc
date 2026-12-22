@@ -1,4 +1,4 @@
-"""GET_ETHERNET_STATUS traffic counters (read-only, disabled by default)."""
+"""GET_ETHERNET_STATUS traffic counters (read-only, enabled by default)."""
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -173,7 +173,7 @@ def test_sensors() -> None:
         for description in ETHERNET_COUNTER_DESCRIPTIONS
     ]
     for sensor in sensors:
-        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_registry_enabled_default is True
         assert sensor.entity_category is EntityCategory.DIAGNOSTIC
         assert sensor.state_class is SensorStateClass.TOTAL_INCREASING
         assert sensor.available is False
@@ -295,7 +295,7 @@ async def test_transport_failure_while_setting_the_clock_skips_the_counters() ->
     assert coordinator.state.ethernet_counters == {}
 
 
-def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
+def test_totals_and_boot_sensors_are_separate_and_enabled_by_default() -> None:
     coordinator = MagicMock()
     coordinator.entry.entry_id = "entry"
     coordinator.data = SpcState()
@@ -307,7 +307,7 @@ def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
     ]
     assert len({sensor.unique_id for sensor in sensors}) == 4
     for sensor in sensors:
-        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_registry_enabled_default is True
         assert sensor.entity_category is EntityCategory.DIAGNOSTIC
         assert sensor.state_class is SensorStateClass.TOTAL_INCREASING
         assert sensor.available is False
@@ -319,7 +319,7 @@ def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
         SpcObservedBootSensor(coordinator),
         SpcObservedBootAgeSensor(coordinator),
     ):
-        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_registry_enabled_default is True
         assert sensor.native_value is None
 
 
@@ -451,3 +451,41 @@ def test_observed_boot_age_handles_future_timestamp_after_clock_change() -> None
         clock.now.return_value = datetime(2026, 1, 1, 11, 59, tzinfo=UTC)
         assert age.native_value is None
     assert timestamp.native_value == boot
+
+
+async def test_default_enabled_does_not_override_existing_registry_choices(
+    hass,
+) -> None:
+    """HA keeps previous user and integration disable choices on rediscovery."""
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    coordinator = MagicMock()
+    coordinator.entry.entry_id = "entry"
+    sensors = [
+        *(
+            SpcEthernetCounterSensor(coordinator, d)
+            for d in ETHERNET_COUNTER_DESCRIPTIONS
+        ),
+        *(SpcEthernetTotalSensor(coordinator, d) for d in ETHERNET_TOTAL_DESCRIPTIONS),
+        SpcObservedBootSensor(coordinator),
+        SpcObservedBootAgeSensor(coordinator),
+    ]
+    for sensor in sensors:
+        assert sensor.entity_registry_enabled_default
+        for suffix, disabled_by in (
+            ("user", er.RegistryEntryDisabler.USER),
+            ("integration", er.RegistryEntryDisabler.INTEGRATION),
+            ("enabled", None),
+        ):
+            unique_id = f"{sensor.unique_id}_{suffix}"
+            old = registry.async_get_or_create(
+                "sensor", "spc_flexc", unique_id, disabled_by=disabled_by
+            )
+            rediscovered = registry.async_get_or_create(
+                "sensor", "spc_flexc", unique_id
+            )
+            assert rediscovered.entity_id == old.entity_id
+            assert rediscovered.disabled_by == disabled_by
+        new = registry.async_get_or_create("sensor", "spc_flexc", sensor.unique_id)
+        assert not new.disabled
