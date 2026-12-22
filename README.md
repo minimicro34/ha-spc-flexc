@@ -374,11 +374,11 @@ A calendar entity shows the periods from the panel's week types and week times; 
 
 Each part is read only while it is on and an entity showing it is enabled. A part is read at start-up, again when the panel's last configuration change times (`TIME_USERS`, `TIME_SYSCFG` in the panel summary) move, and at least once a day in case a change moved neither. A change made on the panel's web page or a keypad therefore normally appears within a few panel updates.
 
-The read follows the Ethernet counters in the panel update, and is skipped when the panel did not answer them. At most one part is read per update and each command is sent once, with the normal command deadline and no retry within the update, so an alarm command waits for at most one of these replies.
+The read follows the Ethernet counters in the panel update, and is skipped when the panel did not answer them. At most one part is read per update and each command is sent once, with the normal command deadline and no retry within the update, so an alarm command waits for at most one of these replies. Nothing is sent unless the command can go out at once: the read never waits for the panel to reconnect.
 
 - A command refused by the Command Profile (not available or not permitted) makes that part unavailable until the next FlexC session.
-- An unreadable reply, another error code, a FlexC error message or a connection failure keeps the last values and waits 15 minutes before that part is read again.
-- A reply slower than the command deadline also ends the FlexC session. A first one waits 15 minutes like the failures above; after a second in a row, that part is not read again until the configuration changes or a day has passed. A user list too large to arrive within the deadline therefore stays unavailable rather than delaying alarm control again and again.
+- An unreadable reply, another error code or a FlexC error message keeps the last values and waits 15 minutes before that part is read again. A lost connection waits the same, but the part is read again as soon as the panel is back in a new session.
+- A reply slower than the command deadline also ends the FlexC session. A first one waits 15 minutes like the failures above; every further one in a row waits twice as long (30 minutes, an hour, …, at most a day), also when the configuration changes in between. Only a reply that arrives starts the count again. A user list too large to arrive within the deadline therefore stays unavailable rather than ending the session again and again.
 - When a read fails after an earlier one succeeded, the entities keep the last values read and set the attribute `stale` to `true`; `last_read` shows when the values were read. A failed refresh is therefore never shown as an empty list or a calendar without periods.
 - None of these fails the update.
 

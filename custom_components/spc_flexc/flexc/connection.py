@@ -1461,6 +1461,12 @@ class FlexCClient:
         return parse_alert_status(response)
 
     @property
+    def command_ready(self) -> bool:
+        """Whether a command can go out now, without waiting to reconnect or
+        for a fresh POLL context."""
+        return bool(self.connected and self._command_context is not None)
+
+    @property
     def session_generation(self) -> int:
         """Number of the current SPC TCP session; it changes on every reconnect."""
         return self._session_generation

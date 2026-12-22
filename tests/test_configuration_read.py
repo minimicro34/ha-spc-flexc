@@ -46,7 +46,7 @@ from custom_components.spc_flexc.flexc.users import (
     parse_users,
     spc_date,
 )
-from custom_components.spc_flexc.models import SpcState
+from custom_components.spc_flexc.models import AreaState, SpcState
 from custom_components.spc_flexc.sensor import SpcUserProfilesSensor, SpcUsersSensor
 
 TZ = ZoneInfo("Europe/Stockholm")
@@ -263,8 +263,10 @@ def _coordinator(
     coordinator._configuration_read_time = {}
     coordinator._configuration_stale = set()
     coordinator._configuration_timeouts = {}
+    coordinator._configuration_lost_generation = {}
     coordinator.calendars_enabled = True
     coordinator.client.session_generation = 1
+    coordinator.client.command_ready = True
     coordinator.client.async_get_users = AsyncMock(
         return_value=parse_users(USERS_REPLY)
     )
@@ -387,13 +389,11 @@ def test_listeners_and_users_dropped_on_the_last() -> None:
     coordinator._configuration_stale = {"users"}
     coordinator._configuration_read_time = {}
     first = SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")
-    assert coordinator._configuration_stale == set()
-    # Enabling the sensor reads at once, also after an earlier failure.
-    assert "users" not in coordinator._configuration_retry
+    # Added again (also on a rename): a back-off after failed reads holds.
+    assert coordinator._configuration_stale == {"users"}
+    assert "users" in coordinator._configuration_retry
     second = SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")
     assert coordinator._configuration_listeners["users"] == 2
-    # Read at the next update.
-    assert "users" not in coordinator._configuration_read_for
     coordinator.state.users = parse_users(USERS_REPLY)
     coordinator._configuration_read_for["users"] = ("1", "1")
     first()
@@ -532,7 +532,7 @@ async def test_failed_read_keeps_the_values_and_waits(monkeypatch, error) -> Non
 
 
 @pytest.mark.asyncio
-async def test_transport_failure_waits_for_a_change_or_a_day(monkeypatch) -> None:
+async def test_slow_replies_wait_longer_each_time_whatever_changes(monkeypatch) -> None:
     clock = [1000.0]
     monkeypatch.setattr(
         "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
@@ -551,27 +551,26 @@ async def test_transport_failure_waits_for_a_change_or_a_day(monkeypatch) -> Non
     clock[0] += 1
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 2
-    # A second in a row: the reply is too slow for the deadline, which also
-    # ends the session, so not again every 15 minutes.
-    clock[0] += CONFIGURATION_RETRY_AFTER * 4
+    # A second in a row (the reply is too slow, and a timeout also ends the
+    # session): twice as long, and a configuration change does not shorten
+    # it, so saves on the panel do not end the session again and again.
+    coordinator.state.panel.raw["TIME_USERS"] = "2"
+    clock[0] += 2 * CONFIGURATION_RETRY_AFTER - 1
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 2
-    # A configuration change tries again.
-    coordinator.state.panel.raw["TIME_USERS"] = "2"
-    await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 3
-    # So does a day without a change.
-    clock[0] += CONFIGURATION_MAX_AGE - 1
-    await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 3
     clock[0] += 1
     await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 4
+    assert coordinator.client.async_get_users.await_count == 3
+    # Never longer than a day.
+    for _ in range(8):
+        clock[0] += CONFIGURATION_MAX_AGE
+        await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 11
     # A successful read starts the count again.
     coordinator.client.async_get_users = AsyncMock(
         return_value=parse_users(USERS_REPLY)
     )
-    coordinator.state.panel.raw["TIME_USERS"] = "3"
+    clock[0] += CONFIGURATION_MAX_AGE
     await _read(coordinator)
     assert "users" not in coordinator._configuration_timeouts
 
@@ -1007,7 +1006,7 @@ async def test_polling_resumes_after_configuration_timeouts(monkeypatch) -> None
         FlexCCommandError("0xFF"),
     ],
 )
-async def test_timeouts_count_only_in_a_row(monkeypatch, between) -> None:
+async def test_only_a_reply_resets_the_timeout_count(monkeypatch, between) -> None:
     clock = [1000.0]
     monkeypatch.setattr(
         "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
@@ -1022,14 +1021,164 @@ async def test_timeouts_count_only_in_a_row(monkeypatch, between) -> None:
     for _ in range(3):
         await _read(coordinator)
         clock[0] += CONFIGURATION_RETRY_AFTER
-    # The second timeout was not in a row, so it waits 15 minutes, not a day.
+    # The failure in between said nothing about the reply's speed: the
+    # second timeout counts as the second, so 30 minutes, not 15.
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 3
+    clock[0] += CONFIGURATION_RETRY_AFTER
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 4
     assert set(coordinator.state.users) == {1, 15}
 
 
-def test_re_enabling_the_users_sensor_starts_the_timeout_count_again() -> None:
+def test_adding_the_users_sensor_again_keeps_the_back_off() -> None:
+    # Home Assistant adds an entity again also on a rename.
     coordinator = _coordinator()
-    coordinator._configuration_timeouts = {"users": 1}
+    coordinator._configuration_timeouts = {"users": 2}
+    coordinator._configuration_retry = {"users": (9999.0, None)}
     SpcFlexCCoordinator.register_configuration_listener(coordinator, "users")
-    assert coordinator._configuration_timeouts == {}
+    assert coordinator._configuration_timeouts == {"users": 2}
+    assert "users" in coordinator._configuration_retry
+
+
+@pytest.mark.asyncio
+async def test_nothing_sent_unless_a_command_can_go_out_at_once() -> None:
+    coordinator = _coordinator()
+    coordinator.client.command_ready = False
+    await _read(coordinator)
+    assert _awaits(coordinator) == (0, 0, 0)
+    # Not counted as a failure: read as soon as the panel is ready.
+    assert coordinator._configuration_retry == {}
+    coordinator.client.command_ready = True
+    await _read(coordinator)
+    assert _awaits(coordinator) == (1, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_lost_connection_read_again_in_the_next_session(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = clock[0]
+    coordinator.client.async_get_users = AsyncMock(
+        side_effect=[FlexCConnectionError("lost"), parse_users(USERS_REPLY)]
+    )
+    await _read(coordinator)
+    # Same session: waits.
+    clock[0] += 60
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 1
+    # The panel is back in a new session: read at once.
+    coordinator.client.session_generation = 2
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 2
+    assert set(coordinator.state.users) == {1, 15}
+
+
+def _updating_coordinator(**kwargs):
+    """A coordinator running the real update and configuration read."""
+    coordinator = _coordinator(**kwargs)
+    coordinator.hass.config.time_zone = "Europe/Paris"
+    coordinator._client_operation_lock = asyncio.Lock()
+    for name in ("ats", "zone", "door", "xbus"):
+        setattr(coordinator, f"_{name}_discovery_complete", False)
+    coordinator._detected_ats_ids = set()
+    coordinator._detected_zone_ids = set()
+    coordinator._detected_door_ids = set()
+    coordinator._detected_xbus_serials = set()
+    coordinator._area_discovery_complete = True
+    coordinator._detected_area_ids = {1}
+    coordinator._discovery_requested = False
+    coordinator._pending_zone_restores = set()
+    coordinator._last_area_diagnostic_log = 0.0
+    coordinator.state.areas = {1: AreaState(area_id=1, name="Home", mode=0)}
+    coordinator.client.async_ensure_connected = AsyncMock()
+    coordinator.client.async_get_panel_summary = AsyncMock(return_value={})
+    coordinator.client.async_get_alert_status = AsyncMock(return_value=[])
+    coordinator.client.async_get_area_status = AsyncMock(
+        return_value=[{"AREA_ID": "1", "AREA_NAME": "Home", "MODE": "0"}]
+    )
+    coordinator._async_read_system_alerts_locked = AsyncMock(return_value=True)
+    coordinator._async_read_ethernet_counters_locked = AsyncMock(return_value=True)
+    coordinator._async_keep_clock_in_sync_locked = AsyncMock(return_value=True)
+    coordinator._async_read_configuration_locked = lambda: (
+        SpcFlexCCoordinator._async_read_configuration_locked(coordinator)
+    )
+    return coordinator
+
+
+async def _update(coordinator) -> None:
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+
+
+@pytest.mark.asyncio
+async def test_real_update_and_alarm_command_share_the_lock() -> None:
+    """The panel update and an alarm command, both real: the command waits
+    for the one configuration reply in flight, then goes before the next
+    update."""
+    from custom_components.spc_flexc.alarm_control_panel import (
+        SpcAreaAlarmControlPanel,
+    )
+
+    coordinator = _updating_coordinator(listeners=0)
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def slow_profiles():
+        order.append("profiles sent")
+        await release.wait()
+        order.append("profiles answered")
+        return parse_user_profiles(PROFILES_REPLY)
+
+    coordinator.client.async_get_user_profiles = slow_profiles
+    coordinator.entry.data = {"command_username": "u", "command_password": "p"}
+    coordinator.async_request_refresh = AsyncMock()
+    entity = SpcAreaAlarmControlPanel(coordinator, 1)
+
+    async def sent(command: str) -> str:
+        order.append("alarm command")
+        if "AREA_CHANGE_MODE_STATUS" in command:
+            return (
+                '<FLEXML_REPLY VER="1.0"><REPLY_GET_AREA_CHANGE_MODE_STATUS '
+                'RESULT="0" CMD_RESULT="OK"><AREA_CHANGE_MODE_STATUS AREA_ID="1" '
+                'REASON_0="0" /></REPLY_GET_AREA_CHANGE_MODE_STATUS></FLEXML_REPLY>'
+            )
+        return (
+            '<FLEXML_REPLY VER="1.0"><REPLY_AREA_CHANGE_MODE RESULT="0" '
+            'CMD_RESULT="OK" /></FLEXML_REPLY>'
+        )
+
+    coordinator.client.async_send_flexml = AsyncMock(side_effect=sent)
+    update = asyncio.create_task(_update(coordinator))
+    while "profiles sent" not in order:
+        await asyncio.sleep(0)
+    arm = asyncio.create_task(entity.async_alarm_arm_away())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert "alarm command" not in order  # waits for the reply in flight
+    release.set()
+    await asyncio.gather(update, arm)
+    assert order[:3] == ["profiles sent", "profiles answered", "alarm command"]
+    # One part per update: the calendars were not read in the same hold.
+    assert coordinator.client.async_get_calendars.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_real_update_polls_on_after_a_configuration_timeout(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _updating_coordinator(listeners=0, profile_listeners=0)
+    coordinator.client.async_get_calendars = AsyncMock(
+        side_effect=FlexCCommandTimeout("timeout")
+    )
+    for _ in range(5):
+        await _update(coordinator)  # never raises
+        clock[0] += 60
+    # The areas were polled on every update; the timed-out read once.
+    assert coordinator.client.async_get_area_status.await_count == 5
+    assert coordinator.client.async_get_calendars.await_count == 1
