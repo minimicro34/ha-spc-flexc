@@ -9,7 +9,12 @@ LATER = START + timedelta(minutes=5)
 
 
 def sample(tx: int, packets: int, rx: int, received: int) -> dict[str, int]:
-    return dict(TX_BYTES=tx, TX_PACKETS=packets, RX_BYTES=rx, RX_PACKETS=received)
+    return {
+        "TX_BYTES": tx,
+        "TX_PACKETS": packets,
+        "RX_BYTES": rx,
+        "RX_PACKETS": received,
+    }
 
 
 def test_initial_baseline_and_persistence() -> None:
@@ -31,9 +36,9 @@ def test_isolated_tx_bytes_rollover() -> None:
 def test_reconnection_does_not_assume_rollover() -> None:
     history = EthernetHistory()
     history.observe(sample(MODULUS - 100, 10, 500, 20), START)
-    assert history.observe(
-        sample(50, 15, 550, 25), LATER, continuous=False
-    ) == sample(0, 5, 50, 5)
+    assert history.observe(sample(50, 15, 550, 25), LATER, continuous=False) == sample(
+        0, 5, 50, 5
+    )
 
 
 def test_all_counters_fall() -> None:
@@ -75,9 +80,11 @@ def test_invalid_duplicate_and_long_gap_rebaseline() -> None:
 
 def test_invalid_storage() -> None:
     assert EthernetHistory.restore(None) == EthernetHistory()
-    assert EthernetHistory.restore(
-        {"totals": sample(-1, 10, 20, 30), "sampled_at": "bad"}
-    ) == EthernetHistory()
-    assert EthernetHistory.restore(
-        {"last_boot": "2026-01-01T00:00:00"}
-    ) == EthernetHistory()
+    assert (
+        EthernetHistory.restore({"totals": sample(-1, 10, 20, 30), "sampled_at": "bad"})
+        == EthernetHistory()
+    )
+    assert (
+        EthernetHistory.restore({"last_boot": "2026-01-01T00:00:00"})
+        == EthernetHistory()
+    )

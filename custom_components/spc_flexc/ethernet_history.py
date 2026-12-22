@@ -82,8 +82,7 @@ class EthernetHistory:
         if self.previous and self.sampled_at is not None:
             elapsed = (now - self.sampled_at).total_seconds()
             boot = (
-                self.last_boot is not None
-                and self.sampled_at < self.last_boot <= now
+                self.last_boot is not None and self.sampled_at < self.last_boot <= now
             )
             reset = all(current[key] < self.previous[key] for key in current)
             if boot or reset:

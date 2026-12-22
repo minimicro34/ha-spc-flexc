@@ -498,8 +498,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
     def _save_ethernet_history(self) -> None:
         self._ethernet_history_changed = True
         try:
-            self._ethernet_history_store.async_delay_save(self._ethernet_history.dump, 1)
-        except Exception:
+            self._ethernet_history_store.async_delay_save(
+                self._ethernet_history.dump, 1
+            )
+        except (HomeAssistantError, OSError, TypeError, ValueError):
             _LOGGER.warning("Could not schedule Ethernet diagnostic history save")
 
     def register_ethernet_counter_listener(self) -> Callable[[], None]:
@@ -1882,7 +1884,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 await self._ethernet_history_store.async_save(
                     self._ethernet_history.dump()
                 )
-            except Exception:
+            except (HomeAssistantError, OSError, TypeError, ValueError):
                 _LOGGER.warning("Could not save Ethernet diagnostic history")
 
     @staticmethod
@@ -1905,7 +1907,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
         event_id = _number("EV_ID")
         if event_id == 7000:
-            boot = _spc_datetime(event.get("TIMESTAMP"), dt_util.get_default_time_zone())
+            boot = _spc_datetime(
+                event.get("TIMESTAMP"), dt_util.get_default_time_zone()
+            )
             if boot is not None and self._ethernet_history.observe_boot(
                 boot.astimezone(UTC), datetime.now(UTC)
             ):
