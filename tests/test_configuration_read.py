@@ -264,6 +264,7 @@ def _coordinator(
     coordinator._configuration_stale = set()
     coordinator._configuration_timeouts = {}
     coordinator._configuration_lost_generation = {}
+    coordinator._configuration_lost_count = {}
     coordinator.calendars_enabled = True
     coordinator.client.session_generation = 1
     coordinator.client.command_ready = True
@@ -380,7 +381,7 @@ async def test_users_dropped_when_the_sensor_is_disabled_during_the_read() -> No
     assert "users" not in coordinator._configuration_read_for
 
 
-def test_listeners_and_users_dropped_on_the_last() -> None:
+def test_listeners_counted_and_back_off_kept() -> None:
     coordinator = MagicMock()
     coordinator.state = SpcState()
     coordinator._configuration_listeners = dict.fromkeys(CONFIGURATION_PARTS, 0)
@@ -400,8 +401,9 @@ def test_listeners_and_users_dropped_on_the_last() -> None:
     assert coordinator.state.users
     second()
     assert coordinator._configuration_listeners["users"] == 0
-    assert coordinator.state.users == {}
-    assert "users" not in coordinator._configuration_read_for
+    # Kept until the next panel update (an entity is removed and added again
+    # on a rename), and dropped there if no sensor shows them by then.
+    assert coordinator.state.users
 
     # Profiles and calendars keep their values; they are only not read again.
     coordinator.state.user_profiles = parse_user_profiles(PROFILES_REPLY)
@@ -1182,3 +1184,74 @@ async def test_real_update_polls_on_after_a_configuration_timeout(monkeypatch) -
     # The areas were polled on every update; the timed-out read once.
     assert coordinator.client.async_get_area_status.await_count == 5
     assert coordinator.client.async_get_calendars.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_users_dropped_at_the_next_update_without_a_sensor() -> None:
+    coordinator = _coordinator(listeners=0, profile_listeners=0, calendar_listeners=0)
+    coordinator.state.users = parse_users(USERS_REPLY)
+    coordinator._configuration_read_for["users"] = ("1", "1")
+    coordinator._configuration_stale.add("users")
+    await _read(coordinator)
+    assert coordinator.state.users == {}
+    assert "users" not in coordinator._configuration_read_for
+    assert "users" not in coordinator._configuration_stale
+
+
+@pytest.mark.asyncio
+async def test_users_kept_when_the_sensor_is_added_again_in_time() -> None:
+    coordinator = _coordinator(listeners=1, profile_listeners=0, calendar_listeners=0)
+    coordinator.state.users = parse_users(USERS_REPLY)
+    coordinator._configuration_read_for["users"] = ("1", "1")
+    coordinator._configuration_read_at["users"] = 0.0
+    coordinator._configuration_retry["users"] = (float("inf"), None)
+    await _read(coordinator)
+    assert set(coordinator.state.users) == {1, 15}
+
+
+@pytest.mark.asyncio
+async def test_repeated_lost_connections_wait(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = clock[0]
+    coordinator.client.async_get_users = AsyncMock(
+        side_effect=FlexCConnectionError("connection closed")
+    )
+    await _read(coordinator)
+    coordinator.client.session_generation = 2
+    await _read(coordinator)  # the first: again at once in the new session
+    assert coordinator.client.async_get_users.await_count == 2
+    coordinator.client.session_generation = 3
+    await _read(coordinator)  # the second in a row: waits
+    assert coordinator.client.async_get_users.await_count == 2
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 3
+
+
+@pytest.mark.asyncio
+async def test_session_changed_after_the_whole_deadline_counts_as_a_timeout() -> None:
+    from custom_components.spc_flexc.flexc.connection import COMMAND_TIMEOUT
+
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = 0.0
+    loop = asyncio.get_running_loop()
+    real_time = loop.time
+    started = real_time()
+
+    async def slow_then_session_changed():
+        loop.time = lambda: started + COMMAND_TIMEOUT
+        raise FlexCConnectionError("FlexC session changed while waiting")
+
+    coordinator.client.async_get_users = slow_then_session_changed
+    try:
+        await _read(coordinator)
+    finally:
+        loop.time = real_time
+    assert coordinator._configuration_timeouts == {"users": 1}
+    assert "users" not in coordinator._configuration_lost_generation

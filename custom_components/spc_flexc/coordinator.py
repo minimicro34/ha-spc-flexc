@@ -47,9 +47,11 @@ from .const import (
     ZONE_POLL_PHASE,
 )
 from .flexc.connection import (
+    COMMAND_TIMEOUT,
     FlexCClient,
     FlexCCommandError,
     FlexCCommandTimeout,
+    FlexCConnectionError,
     FlexCError,
 )
 from .flexc.discovery import (
@@ -487,6 +489,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         # The FlexC session in which a part's read failed for a lost
         # connection: a new session may read it again at once.
         self._configuration_lost_generation: dict[str, int] = {}
+        # Reads lost in a row per part: only the first is read again at once
+        # in the next session (a reply that ends the session would else be
+        # asked again on every reconnect).
+        self._configuration_lost_count: dict[str, int] = {}
         # Automatic clock setting: when it was last sent, and whether the
         # panel refused it (RESULT 65, not in the Command Profile).
         self._clock_synced_at: float | None = None
@@ -602,11 +608,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
         def _unregister() -> None:
             self._configuration_listeners[part] -= 1
-            if part == "users" and self._configuration_listeners[part] == 0:
-                self.state.users = {}
-                self._configuration_stale.discard(part)
-                self._configuration_read_time.pop(part, None)
-                self._configuration_read_for.pop(part, None)
+            # The users are dropped at the next panel update if no sensor
+            # shows them then (see _async_read_configuration_locked), not at
+            # once: Home Assistant removes and adds an entity on a rename.
 
         return _unregister
 
@@ -656,7 +660,11 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             return False
         retry = self._configuration_retry.get(part)
         lost_in = self._configuration_lost_generation.get(part)
-        if lost_in is not None and lost_in != self.client.session_generation:
+        if (
+            lost_in is not None
+            and lost_in != self.client.session_generation
+            and self._configuration_lost_count.get(part, 0) <= 1
+        ):
             # Failed for a lost connection, and the panel is back.
             retry = None
         if retry is not None and now < retry[0] and retry[1] in (None, stamp):
@@ -691,7 +699,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           ``configuration_freshness``) and waits ``CONFIGURATION_RETRY_AFTER``
           before that part is read again.
         - A lost connection waits the same, but a new FlexC session may read
-          the part again at once.
+          the part again at once, once in a row. A reply after which the
+          session changed while it was waited on for the whole deadline
+          counts as a timeout.
         - A first reply slower than the command deadline (which also ends
           the FlexC session) waits like the failures above. Every further one
           in a row (only a reply that arrives resets the count) waits twice
@@ -702,6 +712,14 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           with a command context): the read never waits for a reconnect.
         - Nothing here fails the update.
         """
+        if self._configuration_listeners["users"] <= 0 and (
+            self.state.users or "users" in self._configuration_read_for
+        ):
+            # Personal data: kept only while the users sensor is enabled.
+            self.state.users = {}
+            self._configuration_stale.discard("users")
+            self._configuration_read_time.pop("users", None)
+            self._configuration_read_for.pop("users", None)
         now = time.monotonic()
         stamp = self._configuration_stamp()
         part = next(
@@ -720,11 +738,20 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             "calendars": self.client.async_get_calendars,
         }[part]
         description = part.replace("_", " ")
+        loop = asyncio.get_running_loop()
+        sent_at = loop.time()
         try:
             # Sent once, never retried within the update: one reply waits at
             # most the command deadline (checked above that it goes out at
             # once).
-            value = await read()
+            try:
+                value = await read()
+            except FlexCConnectionError as err:
+                if loop.time() - sent_at >= COMMAND_TIMEOUT * 0.9:
+                    # Waited the whole deadline, then the session changed:
+                    # the reply was too slow, as with a timeout.
+                    raise FlexCCommandTimeout(str(err)) from err
+                raise
         except (FlexMLError, FlexCCommandError) as err:
             if isinstance(err, FlexCCommandTimeout) and (
                 self._configuration_timeouts.get(part, 0) >= 1
@@ -786,6 +813,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             # A lost connection says nothing about the reply's speed: the
             # count is kept, and a new session may read again at once.
             self._configuration_lost_generation[part] = self.client.session_generation
+            self._configuration_lost_count[part] = (
+                self._configuration_lost_count.get(part, 0) + 1
+            )
             self._configuration_retry[part] = (now + CONFIGURATION_RETRY_AFTER, None)
             self._mark_configuration_stale(part)
             _LOGGER.info(
@@ -798,6 +828,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._configuration_retry.pop(part, None)
         self._configuration_timeouts.pop(part, None)
         self._configuration_lost_generation.pop(part, None)
+        self._configuration_lost_count.pop(part, None)
         self._configuration_stale.discard(part)
         if part == "users":
             if self._configuration_listeners[part] <= 0:
