@@ -364,6 +364,7 @@ class SpcState:
     # GET_ETHERNET_STATUS traffic counters; read only while a counter sensor
     # is enabled.
     ethernet_counters: dict[str, int] = field(default_factory=dict)
+    ethernet_totals: dict[str, int] = field(default_factory=dict)
     faults: FaultState = field(default_factory=FaultState)
     areas: dict[int, AreaState] = field(default_factory=dict)
     zones: dict[int, ZoneState] = field(default_factory=dict)

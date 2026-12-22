@@ -1015,3 +1015,23 @@ test("clock details retain their open state during diagnostic rerenders", () => 
   card._render();
   assert.equal(replaced.open, false);
 });
+
+test("Ethernet cumulative rows and boot diagnostics stay panel scoped", () => {
+  const card = new (cardClass())();
+  card._t = (key, vars = {}) => key + (vars.count === undefined ? "" : ":" + vars.count);
+  card._panelEntityIds = () => new Set(["sensor.total", "sensor.boot", "sensor.age"]);
+  card._formatDateTime = (value) => value === "unknown" ? null : value;
+  card._scopedStates = () => [
+    { entityId: "sensor.total", registryEntry: { unique_id: "panel_a_ethernet_tx_packets_total" }, stateObj: { state: "4294967297", attributes: { unit_of_measurement: "packets" } } },
+    { entityId: "sensor.boot", registryEntry: { unique_id: "panel_a_last_observed_boot" }, stateObj: { state: "2026-01-01T00:00:00Z", attributes: {} } },
+    { entityId: "sensor.age", registryEntry: { unique_id: "panel_a_observed_boot_age" }, stateObj: { state: "3600", attributes: { unit_of_measurement: "s" } } },
+    { entityId: "sensor.foreign", registryEntry: { unique_id: "panel_b_ethernet_rx_bytes_total" }, stateObj: { state: "987654321", attributes: { unit_of_measurement: "B" } } },
+  ];
+  const html = card._renderEthernetCounters();
+  assert.match(html, /network.available_count:0/);
+  assert.match(html, /network.total_title/);
+  assert.match(html, /network.unit.packet.other/);
+  assert.match(html, /2026-01-01T00:00:00Z/);
+  assert.match(html, /3600 s/);
+  assert.doesNotMatch(html, /987654321/);
+});

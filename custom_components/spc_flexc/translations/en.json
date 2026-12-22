@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Tamper fault"
       },
+      "xbus_tamper_inhibited": {"name": "Tamper inhibited"},
       "xbus_tamper_isolated": {
         "name": "Tamper isolated"
       },
@@ -70,6 +71,12 @@
       }
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Ethernet packets sent – Estimated cumulative"},
+      "ethernet_tx_bytes_total": {"name": "Ethernet data sent – Estimated cumulative"},
+      "ethernet_rx_packets_total": {"name": "Ethernet packets received – Estimated cumulative"},
+      "ethernet_rx_bytes_total": {"name": "Ethernet data received – Estimated cumulative"},
+      "last_observed_boot": {"name": "Last observed boot"},
+      "observed_boot_age": {"name": "Time since observed boot"},
       "xbus_aux_voltage": {
         "name": "Auxiliary voltage"
       },
@@ -175,7 +182,8 @@
     "switch": {
       "inhibition": {
         "name": "Inhibition {zone_name}"
-      }
+      },
+      "isolation": {"name": "Isolation {zone_name}"}
     }
   },
   "exceptions": {

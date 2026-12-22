@@ -2389,12 +2389,45 @@ class SpcFlexCCard extends HTMLElement {
       );
     }).join("");
 
+    const totalRows = keys.map((key) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}_total`)
+      );
+      const value = this._formatEthernetCounter(key, match?.stateObj);
+      if (!match) missing++;
+      return this._technicalLine(
+        this._t(`network.${key}`),
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+    const bootRows = [
+      ["last_observed_boot", "network.last_boot", (state) => this._formatDateTime(state?.state)],
+      ["observed_boot_age", "network.boot_age", (state) => this._valueWithUnit(state)],
+    ].map(([key, label, formatter]) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_${key}`)
+      );
+      if (!match) missing++;
+      const value = formatter(match?.stateObj);
+      return this._technicalLine(
+        this._t(label),
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+
     return `<div class="technical-section" data-technical-section="ethernet-counters">
       <div class="technical-section-title">${this._t("network.title")}</div>
       <details class="system-detail-card" data-system-detail-key="ethernet-counters">
         <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
         <div class="system-detail-body">
           ${rows}
+          <div class="technical-section-title">${this._t("network.total_title")}</div>
+          ${totalRows}
+          <div class="muted">${this._t("network.total_note")}</div>
+          ${bootRows}
+          <div class="muted">${this._t("network.boot_note")}</div>
           ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
           <div class="muted">${this._t("network.note")}</div>
         </div>

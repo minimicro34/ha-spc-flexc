@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Sabotagestörung"
       },
+      "xbus_tamper_inhibited": {"name": "Sabotage gesperrt"},
       "xbus_tamper_isolated": {
         "name": "Sabotage abgeschaltet"
       },
@@ -70,6 +71,12 @@
       }
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Gesendete Ethernet-Pakete – Geschätzte Gesamtsumme"},
+      "ethernet_tx_bytes_total": {"name": "Gesendete Ethernet-Daten – Geschätzte Gesamtsumme"},
+      "ethernet_rx_packets_total": {"name": "Empfangene Ethernet-Pakete – Geschätzte Gesamtsumme"},
+      "ethernet_rx_bytes_total": {"name": "Empfangene Ethernet-Daten – Geschätzte Gesamtsumme"},
+      "last_observed_boot": {"name": "Letzter beobachteter Start"},
+      "observed_boot_age": {"name": "Zeit seit beobachtetem Start"},
       "xbus_aux_voltage": {
         "name": "AUX-Spannung"
       },
@@ -175,7 +182,8 @@
     "switch": {
       "inhibition": {
         "name": "Sperrung {zone_name}"
-      }
+      },
+      "isolation": {"name": "Abschaltung {zone_name}"}
     }
   },
   "exceptions": {

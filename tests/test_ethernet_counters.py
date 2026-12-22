@@ -1,5 +1,6 @@
 """GET_ETHERNET_STATUS traffic counters (read-only, disabled by default)."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -8,6 +9,7 @@ from homeassistant.const import EntityCategory
 
 from custom_components.spc_flexc.const import ETHERNET_COUNTER_INTERVAL
 from custom_components.spc_flexc.coordinator import SpcFlexCCoordinator
+from custom_components.spc_flexc.ethernet_history import EthernetHistory
 from custom_components.spc_flexc.flexc.connection import FlexCCommandTimeout
 from custom_components.spc_flexc.flexc.flexml import FlexMLError, FlexMLReplyError
 from custom_components.spc_flexc.flexc.panel_status import (
@@ -18,7 +20,11 @@ from custom_components.spc_flexc.flexc.panel_status import (
 from custom_components.spc_flexc.models import SpcState
 from custom_components.spc_flexc.sensor import (
     ETHERNET_COUNTER_DESCRIPTIONS,
+    ETHERNET_TOTAL_DESCRIPTIONS,
     SpcEthernetCounterSensor,
+    SpcEthernetTotalSensor,
+    SpcObservedBootAgeSensor,
+    SpcObservedBootSensor,
 )
 
 # Reply shape from an SPC4300 (firmware 3.14.1); addresses replaced.
@@ -67,6 +73,8 @@ def test_parse_error_raises() -> None:
 def _coordinator(listeners: int = 1, generation: int = 1) -> MagicMock:
     coordinator = MagicMock()
     coordinator.state = SpcState()
+    coordinator._ethernet_history = EthernetHistory()
+    coordinator._ethernet_history_generation = None
     coordinator._ethernet_counter_listeners = listeners
     coordinator._ethernet_counters_read_at = None
     coordinator._ethernet_unsupported_generation = None
@@ -285,3 +293,161 @@ async def test_transport_failure_while_setting_the_clock_skips_the_counters() ->
     coordinator._async_keep_clock_in_sync_locked.assert_awaited_once()
     coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
     assert coordinator.state.ethernet_counters == {}
+
+
+def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
+    coordinator = MagicMock()
+    coordinator.entry.entry_id = "entry"
+    coordinator.data = SpcState()
+    coordinator._ethernet_history = EthernetHistory()
+    coordinator.last_update_success = True
+    sensors = [
+        SpcEthernetTotalSensor(coordinator, description)
+        for description in ETHERNET_TOTAL_DESCRIPTIONS
+    ]
+    assert len({sensor.unique_id for sensor in sensors}) == 4
+    for sensor in sensors:
+        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+        assert sensor.state_class is SensorStateClass.TOTAL_INCREASING
+        assert sensor.available is False
+    coordinator.data.ethernet_totals = dict(COUNTERS)
+    for sensor in sensors:
+        assert sensor.available
+        assert sensor.native_value == COUNTERS[sensor.entity_description.key]
+    for sensor in (
+        SpcObservedBootSensor(coordinator),
+        SpcObservedBootAgeSensor(coordinator),
+    ):
+        assert sensor.entity_registry_enabled_default is False
+        assert sensor.native_value is None
+
+
+def test_dated_boot_event_is_retained_without_journal_reads() -> None:
+    coordinator = _coordinator()
+    expected = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    with patch(
+        "custom_components.spc_flexc.coordinator.dt_util.get_default_time_zone",
+        return_value=UTC,
+    ):
+        for timestamp in ("invalid", "12000001012026", "12000001012026"):
+            SpcFlexCCoordinator._handle_flexc_event(
+                coordinator, {"EV_ID": "7000", "TIMESTAMP": timestamp}
+            )
+    assert coordinator._ethernet_history.last_boot == expected
+    coordinator._save_ethernet_history.assert_called_once_with()
+    assert not coordinator.client.method_calls
+
+
+@pytest.mark.asyncio
+async def test_history_restore_is_optional_and_preserves_totals() -> None:
+    coordinator = _coordinator()
+    coordinator._ethernet_history.observe(COUNTERS, datetime(2026, 1, 1, tzinfo=UTC))
+    saved = coordinator._ethernet_history.dump()
+    coordinator._ethernet_history_store.async_load = AsyncMock(return_value=saved)
+    await SpcFlexCCoordinator.async_restore_ethernet_history(coordinator)
+    assert coordinator._ethernet_history.dump() == saved
+    coordinator._ethernet_history_store.async_load.side_effect = OSError("storage")
+    await SpcFlexCCoordinator.async_restore_ethernet_history(coordinator)
+    assert coordinator._ethernet_history.dump() == saved
+
+
+@pytest.mark.asyncio
+async def test_incomplete_sample_invalidates_totals_and_rollover_continuity() -> None:
+    """Partial replies may expose raw values but cannot establish continuity."""
+    coordinator = _coordinator()
+    await _read(coordinator)
+    assert coordinator.state.ethernet_totals == dict.fromkeys(COUNTERS, 0)
+    assert coordinator._ethernet_history_generation == 1
+    original = coordinator._ethernet_history.dump()
+    coordinator._save_ethernet_history.reset_mock()
+
+    coordinator._ethernet_counters_read_at = None
+    coordinator.client.async_get_ethernet_counters.return_value = {"TX_BYTES": 10}
+    await _read(coordinator)
+
+    assert coordinator.state.ethernet_counters == {"TX_BYTES": 10}
+    assert coordinator.state.ethernet_totals == {}
+    assert coordinator._ethernet_history_generation is None
+    assert coordinator._ethernet_history.dump() == original
+    coordinator._save_ethernet_history.assert_not_called()
+
+
+@pytest.mark.parametrize("storage_fails", [False, True])
+def test_history_save_scheduling_preserves_in_memory_state(
+    storage_fails: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed diagnostic storage request must not disrupt observations."""
+    coordinator = _coordinator()
+    coordinator._ethernet_history_changed = False
+    coordinator._ethernet_history.observe(COUNTERS, datetime(2026, 1, 1, tzinfo=UTC))
+    snapshot = coordinator._ethernet_history.dump()
+    if storage_fails:
+        coordinator._ethernet_history_store.async_delay_save.side_effect = OSError(
+            "storage unavailable"
+        )
+
+    SpcFlexCCoordinator._save_ethernet_history(coordinator)
+
+    assert coordinator._ethernet_history_changed
+    callback, delay = (
+        coordinator._ethernet_history_store.async_delay_save.call_args.args
+    )
+    assert delay == 1
+    assert callback() == snapshot
+    assert coordinator._ethernet_history.dump() == snapshot
+    assert (
+        "Could not schedule Ethernet diagnostic history save" in caplog.text
+    ) is storage_fails
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("storage_fails", [False, True])
+async def test_shutdown_flushes_changed_ethernet_history(
+    storage_fails: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Closing FlexC must not discard the observation or fail on storage errors."""
+    coordinator = _coordinator()
+    coordinator._zone_poll_task = None
+    coordinator._xbus_poll_task = None
+    coordinator._reconnect_reconcile_task = None
+    coordinator._discovery_task = None
+    coordinator.client.async_close = AsyncMock()
+    coordinator._ethernet_history_changed = True
+    coordinator._ethernet_history.observe(COUNTERS, datetime(2026, 1, 1, tzinfo=UTC))
+    snapshot = coordinator._ethernet_history.dump()
+    coordinator._ethernet_history_store.async_save = AsyncMock()
+
+    async def save(data):
+        coordinator.client.async_close.assert_awaited_once()
+        assert data == snapshot
+        if storage_fails:
+            raise OSError("storage unavailable")
+
+    coordinator._ethernet_history_store.async_save.side_effect = save
+    await SpcFlexCCoordinator.async_shutdown(coordinator)
+
+    coordinator._ethernet_history_store.async_save.assert_awaited_once_with(snapshot)
+    assert coordinator._ethernet_history.dump() == snapshot
+    assert (
+        "Could not save Ethernet diagnostic history" in caplog.text
+    ) is storage_fails
+
+
+def test_observed_boot_age_handles_future_timestamp_after_clock_change() -> None:
+    """The elapsed diagnostic must never show a negative duration."""
+    coordinator = _coordinator()
+    coordinator.entry.entry_id = "entry"
+    boot = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    coordinator._ethernet_history.last_boot = boot
+    timestamp = SpcObservedBootSensor(coordinator)
+    age = SpcObservedBootAgeSensor(coordinator)
+    assert timestamp.native_value == boot
+    with patch("custom_components.spc_flexc.sensor.datetime") as clock:
+        clock.now.return_value = datetime(2026, 1, 1, 12, 5, tzinfo=UTC)
+        assert age.native_value == 300
+        clock.now.return_value = boot
+        assert age.native_value == 0
+        clock.now.return_value = datetime(2026, 1, 1, 11, 59, tzinfo=UTC)
+        assert age.native_value is None
+    assert timestamp.native_value == boot
