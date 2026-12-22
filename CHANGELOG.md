@@ -34,8 +34,6 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for the original Ethernet diagnostics and the observed TX bytes rollover reported in [Discussion #41](https://github.com/minimicro34/ha-spc-flexc/discussions/41), and to everyone who contributes to testing and improving SPC FlexC.
 
-Previous stable release: [v1.2.0](https://github.com/minimicro34/ha-spc-flexc/releases/tag/v1.2.0).
-
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.1...v1.2.1-beta.2
 
 ---
