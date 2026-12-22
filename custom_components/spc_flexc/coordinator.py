@@ -712,14 +712,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
           with a command context): the read never waits for a reconnect.
         - Nothing here fails the update.
         """
-        if self._configuration_listeners["users"] <= 0 and (
-            self.state.users or "users" in self._configuration_read_for
-        ):
-            # Personal data: kept only while the users sensor is enabled.
-            self.state.users = {}
-            self._configuration_stale.discard("users")
-            self._configuration_read_time.pop("users", None)
-            self._configuration_read_for.pop("users", None)
+        self._drop_users_without_sensor()
         now = time.monotonic()
         stamp = self._configuration_stamp()
         part = next(
@@ -769,6 +762,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
                 self._configuration_retry[part] = (now + wait, None)
                 self._configuration_lost_generation.pop(part, None)
+                self._configuration_lost_count.pop(part, None)
                 self._mark_configuration_stale(part)
                 _LOGGER.warning(
                     "Panel %s not read (%s); not trying again for %d minutes",
@@ -796,6 +790,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 if isinstance(err, FlexCCommandTimeout):
                     self._configuration_timeouts[part] = 1
                 self._configuration_lost_generation.pop(part, None)
+                self._configuration_lost_count.pop(part, None)
                 self._configuration_retry[part] = (
                     now + CONFIGURATION_RETRY_AFTER,
                     None,
@@ -842,6 +837,18 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._configuration_read_at[part] = now
         self._configuration_read_time[part] = dt_util.utcnow()
 
+    def _drop_users_without_sensor(self) -> None:
+        """Forget the users once no enabled sensor shows them (personal
+        data). Called at the start of every panel update, before the panel
+        is asked anything, so also while it cannot be reached."""
+        if self._configuration_listeners["users"] <= 0 and (
+            self.state.users or "users" in self._configuration_read_for
+        ):
+            self.state.users = {}
+            self._configuration_stale.discard("users")
+            self._configuration_read_time.pop("users", None)
+            self._configuration_read_for.pop("users", None)
+
     def _mark_configuration_stale(self, part: str) -> None:
         """Mark the values kept after a failed read as not refreshed."""
         if part in self._configuration_read_for:
@@ -849,6 +856,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
     def _clear_configuration(self, part: str) -> None:
         self._configuration_timeouts.pop(part, None)
+        self._configuration_lost_generation.pop(part, None)
+        self._configuration_lost_count.pop(part, None)
         self._configuration_stale.discard(part)
         self._configuration_read_time.pop(part, None)
         if part == "users":
@@ -1467,6 +1476,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         return changed
 
     async def _async_update_data(self) -> SpcState:
+        self._drop_users_without_sensor()
         try:
             async with self._client_operation_lock:
                 await self.client.async_ensure_connected()

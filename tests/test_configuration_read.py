@@ -292,6 +292,9 @@ def _coordinator(
     coordinator.configuration_freshness = lambda part: (
         SpcFlexCCoordinator.configuration_freshness(coordinator, part)
     )
+    coordinator._drop_users_without_sensor = lambda: (
+        SpcFlexCCoordinator._drop_users_without_sensor(coordinator)
+    )
     return coordinator
 
 
@@ -1255,3 +1258,45 @@ async def test_session_changed_after_the_whole_deadline_counts_as_a_timeout() ->
         loop.time = real_time
     assert coordinator._configuration_timeouts == {"users": 1}
     assert "users" not in coordinator._configuration_lost_generation
+
+
+@pytest.mark.asyncio
+async def test_users_forgotten_while_the_panel_cannot_be_reached() -> None:
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+
+    coordinator = _updating_coordinator(listeners=0)
+    coordinator.state.users = parse_users(USERS_REPLY)
+    coordinator._configuration_read_for["users"] = ("1", "1")
+    coordinator.client.async_ensure_connected = AsyncMock(
+        side_effect=FlexCConnectionError("did not connect within 30s")
+    )
+    with pytest.raises(UpdateFailed):
+        await _update(coordinator)
+    assert coordinator.state.users == {}
+
+
+@pytest.mark.asyncio
+async def test_lost_count_starts_again_after_another_failure(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = clock[0]
+    coordinator.client.async_get_users = AsyncMock(
+        side_effect=[
+            FlexCConnectionError("lost"),
+            FlexMLError("unreadable"),
+            FlexCConnectionError("lost"),
+            parse_users(USERS_REPLY),
+        ]
+    )
+    await _read(coordinator)  # lost
+    coordinator.client.session_generation = 2
+    await _read(coordinator)  # at once: unreadable (not a loss)
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    await _read(coordinator)  # lost again, but not in a row
+    coordinator.client.session_generation = 3
+    await _read(coordinator)  # so read again at once in the new session
+    assert coordinator.client.async_get_users.await_count == 4
