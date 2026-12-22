@@ -1,5 +1,6 @@
 """GET_ETHERNET_STATUS traffic counters (read-only, disabled by default)."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -320,3 +321,32 @@ def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
     ):
         assert sensor.entity_registry_enabled_default is False
         assert sensor.native_value is None
+
+
+def test_dated_boot_event_is_retained_without_journal_reads() -> None:
+    coordinator = _coordinator()
+    expected = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    with patch(
+        "custom_components.spc_flexc.coordinator.dt_util.get_default_time_zone",
+        return_value=UTC,
+    ):
+        for timestamp in ("invalid", "12000001012026", "12000001012026"):
+            SpcFlexCCoordinator._handle_flexc_event(
+                coordinator, {"EV_ID": "7000", "TIMESTAMP": timestamp}
+            )
+    assert coordinator._ethernet_history.last_boot == expected
+    coordinator._save_ethernet_history.assert_called_once_with()
+    assert not coordinator.client.method_calls
+
+
+@pytest.mark.asyncio
+async def test_history_restore_is_optional_and_preserves_totals() -> None:
+    coordinator = _coordinator()
+    coordinator._ethernet_history.observe(COUNTERS, datetime(2026, 1, 1, tzinfo=UTC))
+    saved = coordinator._ethernet_history.dump()
+    coordinator._ethernet_history_store.async_load = AsyncMock(return_value=saved)
+    await SpcFlexCCoordinator.async_restore_ethernet_history(coordinator)
+    assert coordinator._ethernet_history.dump() == saved
+    coordinator._ethernet_history_store.async_load.side_effect = OSError("storage")
+    await SpcFlexCCoordinator.async_restore_ethernet_history(coordinator)
+    assert coordinator._ethernet_history.dump() == saved
