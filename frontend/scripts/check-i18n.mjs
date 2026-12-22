@@ -6,6 +6,8 @@ const source = await readFile("src/spc-flexc-i18n.js", "utf8");
 const ctx = vm.createContext({ navigator: { language: "de-DE" }, window: {} });
 vm.runInContext(source, ctx);
 const dict = vm.runInContext("SPC_FLEXC_CARD_TRANSLATIONS", ctx);
+const languages = ["de", "en", "fr", "it", "sv"];
+assert.deepEqual(Object.keys(dict).sort(), languages);
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 for (const [lang, translations] of Object.entries(dict)) {
   assert.deepEqual(Object.keys(translations).sort(), Object.keys(dict.en).sort(), lang);
@@ -28,11 +30,16 @@ function flatten(obj, prefix = "", result = {}) {
 }
 const en = flatten(await readTranslation("en"));
 const de = flatten(await readTranslation("de"));
-assert.deepEqual(Object.keys(de).sort(), Object.keys(en).sort());
-for (const [key, value] of Object.entries(de)) {
-  assert.ok(value.trim(), key);
-  assert.deepEqual(placeholders(value), placeholders(en[key]), key);
+for (const language of languages) {
+  const translations = flatten(await readTranslation(language));
+  assert.deepEqual(Object.keys(translations).sort(), Object.keys(en).sort(), language);
+  for (const [key, value] of Object.entries(translations)) {
+    assert.ok(value.trim(), language + ":" + key);
+    assert.deepEqual(placeholders(value), placeholders(en[key]), language + ":" + key);
+  }
 }
+const strings = flatten(JSON.parse(await readFile("../custom_components/spc_flexc/strings.json", "utf8")));
+assert.deepEqual(strings, en, "English source strings");
 // Preserve the distinction between an isolated state and inhibition, and the
 // terminology accepted in the initial native-speaker review.
 assert.equal(dict.de["state.isolated"], "Abgeschaltet");
@@ -43,4 +50,4 @@ assert.equal(dict.de["panel_status.ethernet_link"], "Ethernet-Verbindungsalarm")
 assert.equal(dict.de["system.engineer_active"], "Konfigurationsmodus");
 assert.equal(de["entity.binary_sensor.xbus_tamper_isolated.name"], "Sabotage abgeschaltet");
 assert.ok(de["exceptions.area_not_ready_engineer.message"].includes("Konfigurationsmodus"));
-console.log("German locale, translation keys and placeholders verified.");
+console.log("All five integration and card locales, English source strings, keys and placeholders verified.");

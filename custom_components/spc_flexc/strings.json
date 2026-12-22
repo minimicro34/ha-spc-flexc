@@ -58,8 +58,8 @@
         "state": {"off": "Normal", "on": "Pressed"}
       },
       "xbus_tamper_fault": {"name": "Tamper fault"},
-      "xbus_tamper_inhibited": {"name": "Inhibition"},
-      "xbus_tamper_isolated": {"name": "Isolation"}
+      "xbus_tamper_inhibited": {"name": "Tamper inhibited"},
+      "xbus_tamper_isolated": {"name": "Tamper isolated"}
     },
     "sensor": {
       "ethernet_tx_packets_total": {"name": "Ethernet packets sent – Estimated cumulative"},
@@ -83,6 +83,20 @@
       "xbus_device_id": {"name": "X-BUS device ID"},
       "xbus_input_count": {"name": "Input count"},
       "xbus_output_count": {"name": "Output count"},
+      "xbus_device_type": {"name": "Device type"},
+      "xbus_hardware_id": {"name": "Hardware ID"},
+      "xbus_rf_type": {"name": "RF type"},
+      "xbus_rf_version": {"name": "RF version"},
+      "xbus_reader_type": {"name": "Reader type"},
+      "xbus_position_1": {"name": "Position 1"},
+      "xbus_position_2": {"name": "Position 2"},
+      "xbus_psu_type": {"name": "Power supply type"},
+      "xbus_sia_address": {"name": "SIA address"},
+      "xbus_status_raw": {"name": "Raw status"},
+      "xbus_input_raw": {"name": "Raw input"},
+      "xbus_alert_raw": {"name": "Raw alert"},
+      "xbus_inhibit_raw": {"name": "Raw inhibit"},
+      "xbus_isolate_raw": {"name": "Raw isolate"},
       "ethernet_tx_packets": {"name": "Ethernet packets sent"},
       "ethernet_tx_bytes": {"name": "Ethernet data sent"},
       "ethernet_rx_packets": {"name": "Ethernet packets received"},

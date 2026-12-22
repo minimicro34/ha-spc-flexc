@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Sabotagestörung"
       },
+      "xbus_tamper_inhibited": {"name": "Sabotage gesperrt"},
       "xbus_tamper_isolated": {
         "name": "Sabotage abgeschaltet"
       },
@@ -181,7 +182,8 @@
     "switch": {
       "inhibition": {
         "name": "Sperrung {zone_name}"
-      }
+      },
+      "isolation": {"name": "Abschaltung {zone_name}"}
     }
   },
   "exceptions": {

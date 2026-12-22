@@ -133,7 +133,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 ### Diagnostics and journals
 
 - Panel clock offset, administrator-confirmed manual synchronization and optional automatic correction
-- Four optional Ethernet traffic counters for received/sent packets and bytes, with localized units in the card
+- Four optional raw Ethernet traffic counters and four separate estimated cumulative traffic sensors, with localized units in the card; optional last observed boot and elapsed-time diagnostics
 - Wireless (RF) diagnostics and observed wireless events, where exposed by the panel
 - Recent FlexC event history with descriptions from the shared 608-event catalogue
 - Eight read-only panel journals through the administrator-only Logs tab and `spc_flexc.get_log` action, including wireless, access and network logs
@@ -351,7 +351,7 @@ The **Panel status diagnostics** sensor exposes the timestamp of the latest succ
 
 ### Ethernet traffic counters (optional)
 
-Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
+Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one raw or cumulative Ethernet counter sensor is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
 
 The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. A 32-bit rollover of transmitted bytes was reported on SPC4300 firmware 3.14.1; the width of the other counters remains unconfirmed. If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
 
@@ -423,7 +423,7 @@ when the optional **Last FlexC event ID** sensor is enabled. The collapsible eve
 are not persistent alarm states. Use the custom card type
 `custom:spc-flexc-card` in your dashboard.
 
-The **Doors** tab exposes the available door commands and door contact, exit button and last observed access. The **System** tab also provides collapsible Ethernet counters, wireless diagnostics, recent events, and the panel clock with its signed offset and manual synchronization control. The administrator-only **Logs** tab reads the panel's own journals on demand; see [Panel logs](#panel-logs) for permissions and limitations. The recent-event diagnostic is separate from those journals.
+The **Doors** tab exposes the available door commands and door contact, exit button and last observed access. The **System** tab also provides collapsible raw and estimated cumulative Ethernet counters, last observed boot and elapsed-time diagnostics, wireless diagnostics, recent events, and the panel clock with its signed offset and manual synchronization control. The administrator-only **Logs** tab reads the panel's own journals on demand; see [Panel logs](#panel-logs) for permissions and limitations. The recent-event diagnostic is separate from those journals.
 
 ### Screenshots
 

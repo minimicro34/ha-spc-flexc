@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Sabotage"
       },
+      "xbus_tamper_inhibited": {"name": "Sabotage spärrat"},
       "xbus_tamper_isolated": {
         "name": "Sabotage isolerat"
       },
@@ -181,7 +182,8 @@
     "switch": {
       "inhibition": {
         "name": "Spärra {zone_name}"
-      }
+      },
+      "isolation": {"name": "Isolera {zone_name}"}
     }
   },
   "exceptions": {

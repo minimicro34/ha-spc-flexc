@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Guasto manomissione"
       },
+      "xbus_tamper_inhibited": {"name": "Manomissione inibita"},
       "xbus_tamper_isolated": {
         "name": "Manomissione isolata"
       },
@@ -181,7 +182,8 @@
     "switch": {
       "inhibition": {
         "name": "Inibizione {zone_name}"
-      }
+      },
+      "isolation": {"name": "Isolamento {zone_name}"}
     }
   },
   "exceptions": {
