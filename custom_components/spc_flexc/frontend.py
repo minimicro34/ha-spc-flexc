@@ -1,6 +1,7 @@
 """Register the bundled SPC FlexC dashboard card safely."""
 
 import asyncio
+import hashlib
 import logging
 import re
 from pathlib import Path
@@ -27,7 +28,8 @@ def _bundled_card_version() -> str:
 
 
 _CARD_VERSION = _bundled_card_version()
-_CARD_URL = f"{_CARD_PATH}?v={_CARD_VERSION}"
+_CARD_REVISION = hashlib.sha256(_CARD_FILE.read_bytes()).hexdigest()[:12]
+_CARD_URL = f"{_CARD_PATH}?v={_CARD_VERSION}&revision={_CARD_REVISION}"
 _LEGACY_PATHS = {
     "/hacsfiles/ha-spc-flexc-card/ha-spc-flexc-card.js",
     "/local/community/ha-spc-flexc-card/ha-spc-flexc-card.js",

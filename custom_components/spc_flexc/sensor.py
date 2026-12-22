@@ -372,11 +372,11 @@ class SpcPanelStatusDiagnosticSensor(
 
 
 class SpcEthernetCounterSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
-    """One Ethernet traffic counter of the panel; disabled by default."""
+    """One Ethernet traffic counter of the panel."""
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
+    _attr_entity_registry_enabled_default = True
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
 
     def __init__(
@@ -425,7 +425,7 @@ class SpcObservedBootSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
+    _attr_entity_registry_enabled_default = True
     _attr_translation_key = "last_observed_boot"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 

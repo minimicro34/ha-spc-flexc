@@ -4,6 +4,36 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1-beta.3] - 2026-12-22
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.3`
+- SPC FlexC Card: `1.2.1`
+
+### Changed
+
+- Show separate availability counts for the four raw Ethernet counters and four estimated cumulative counters in the System tab.
+- Show the last observed panel boot and elapsed time next to the panel clock, separate from Ethernet diagnostics.
+- Enable the eight Ethernet counters and two boot diagnostics by default for new entity registry entries, preserving existing enable/disable preferences. The existing conditional five-minute Ethernet polling is unchanged and will be active by default on new installations.
+
+### Fixed
+
+- Refresh the bundled card resource URL when its content changes, even when the card version stays the same during beta releases.
+
+### Tests
+
+- Verify independent availability counts, zero values, missing or unavailable boot data, panel scoping, defaults and card resource cache busting.
+- On 22 December 2026 at 23:19 CET, the maintainer confirmed all four estimated cumulative counters increased from their zero baseline on a real SPC4300 running firmware 3.16.1 with beta.2.
+
+### Known limitations
+
+- Physical rollover, persistence across a restart and boot detection remain to be verified. Estimated traffic and time since observed boot are not exact lifetime totals or native uptime.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.2...v1.2.1-beta.3
+
+---
+
 ## [1.2.1-beta.2] - 2026-12-22
 
 ### Version
