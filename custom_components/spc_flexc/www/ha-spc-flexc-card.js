@@ -2411,6 +2411,36 @@ class SpcFlexCCard extends HTMLElement {
     </div>`;
   }
 
+  _formatObservedBootAge(stateObj) {
+    if (!stateObj) return null;
+    const state = String(stateObj.state ?? "").trim();
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(state)) return null;
+
+    // The sensor's native unit is seconds, but HA can expose a converted
+    // duration unit. Never treat an unknown unit as seconds.
+    const scales = { "μs": 0.000001, ms: 0.001, s: 1, min: 60, h: 3600, d: 86400, w: 604800 };
+    const unit = String(stateObj.attributes?.unit_of_measurement ?? "").trim();
+    if (!Object.hasOwn(scales, unit)) return null;
+    let seconds = Math.floor(Number(state) * scales[unit]);
+    if (!Number.isSafeInteger(seconds) || seconds < 0) return null;
+
+    // Show at most two adjacent units, truncating lower units rather than
+    // rounding up to a time not yet observed.
+    const units = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+    const start = units.findIndex(([, size]) => seconds >= size);
+    const index = start < 0 ? units.length - 1 : start;
+    const number = new Intl.NumberFormat(spcFlexCLanguage(this._hass));
+    const parts = [];
+    for (const [label, size] of units.slice(index, index + 2)) {
+      const count = Math.floor(seconds / size);
+      seconds %= size;
+      if (count || !parts.length) {
+        parts.push(`${number.format(count)} ${this._t("network.duration." + label)}`);
+      }
+    }
+    return parts.join(" ");
+  }
+
   _renderPanelBoot() {
     const panelIds = this._panelEntityIds();
     const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
@@ -2423,7 +2453,7 @@ class SpcFlexCCard extends HTMLElement {
     const age = find("observed_boot_age");
     const missingValue = (match) => this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing");
     const bootValue = this._formatDateTime(boot?.stateObj.state);
-    const ageValue = this._valueWithUnit(age?.stateObj);
+    const ageValue = this._formatObservedBootAge(age?.stateObj);
     return `<div class="technical-section" data-technical-section="panel-boot">
       <div class="technical-section-title">${this._t("network.last_boot")}</div>
       <details class="system-detail-card" data-system-detail-key="panel-boot">
@@ -5063,6 +5093,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.total_note": "Depuis le début du suivi ; le trafic manquant peut ne pas être récupérable.",
     "network.last_boot": "Dernier démarrage observé",
     "network.boot_age": "Temps depuis le démarrage observé",
+    "network.duration.day": "j",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
     "network.boot_note": "Le démarrage provient d’un événement observé, pas d’un compteur de disponibilité natif.",
     "network.title": "Réseau Ethernet",
     "network.tx_packets": "Paquets Ethernet envoyés",
@@ -5371,6 +5405,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.total_note": "Since observation began; missing traffic may not be recoverable.",
     "network.last_boot": "Last observed boot",
     "network.boot_age": "Time since observed boot",
+    "network.duration.day": "d",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
     "network.boot_note": "Boot time is from an observed event, not a native uptime counter.",
     "network.title": "Ethernet network",
     "network.tx_packets": "Ethernet packets sent",
@@ -5679,6 +5717,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.total_note": "Dall’inizio del monitoraggio; il traffico mancante potrebbe non essere recuperabile.",
     "network.last_boot": "Ultimo avvio osservato",
     "network.boot_age": "Tempo dall’ultimo avvio osservato",
+    "network.duration.day": "g",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
     "network.boot_note": "L’avvio deriva da un evento osservato, non da un contatore di uptime nativo.",
     "network.title": "Rete Ethernet",
     "network.tx_packets": "Pacchetti Ethernet inviati",
@@ -5987,6 +6029,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.total_note": "Sedan övervakningen började; saknad trafik kanske inte kan återställas.",
     "network.last_boot": "Senast observerade start",
     "network.boot_age": "Tid sedan observerad start",
+    "network.duration.day": "d",
+    "network.duration.hour": "tim",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
     "network.boot_note": "Starttiden kommer från en observerad händelse, inte en inbyggd drifttidsräknare.",
     "network.title": "Ethernet-nätverk",
     "network.tx_packets": "Ethernet skickade paket",
@@ -6278,6 +6324,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.total_note": "Seit Beginn der Überwachung; fehlender Verkehr kann möglicherweise nicht rekonstruiert werden.",
     "network.last_boot": "Letzter beobachteter Start",
     "network.boot_age": "Zeit seit beobachtetem Start",
+    "network.duration.day": "T",
+    "network.duration.hour": "Std.",
+    "network.duration.minute": "Min.",
+    "network.duration.second": "Sek.",
     "network.boot_note": "Die Startzeit stammt aus einem beobachteten Ereignis, nicht aus einem nativen Laufzeitzähler.",
     "network.title": "Ethernet-Netzwerk",
     "network.tx_packets": "Gesendete Ethernet-Pakete",

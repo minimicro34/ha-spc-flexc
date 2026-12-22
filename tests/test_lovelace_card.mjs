@@ -1035,7 +1035,7 @@ test("Ethernet cumulative rows and boot diagnostics stay panel scoped", () => {
   assert.doesNotMatch(html, /2026-01-01T00:00:00Z|3600 s|network.last_boot/);
   const boot = card._renderPanelBoot();
   assert.match(boot, /2026-01-01T00:00:00Z/);
-  assert.match(boot, /3600 s/);
+  assert.match(boot, /1 network.duration.hour/);
   assert.doesNotMatch(html, /987654321/);
 });
 
@@ -1073,4 +1073,67 @@ test("Observed boot distinguishes missing and unknown, independently of Ethernet
   assert.doesNotMatch(html, /98765/);
   card._panelEntityIds = () => null;
   assert.doesNotMatch(card._renderPanelBoot(), /network.enable_hint|system.entity_missing/);
+});
+
+test("boot age adapts at second, minute, hour and day boundaries", () => {
+  const card = new (cardClass())();
+  card._hass = { locale: { language: "fr-FR" } };
+  const format = (state, unit = "s") => card._formatObservedBootAge({
+    state: String(state), attributes: { unit_of_measurement: unit },
+  });
+  for (const [seconds, expected] of [
+    [0, "0 s"], [1, "1 s"], [59, "59 s"], [60, "1 min"],
+    [61, "1 min 1 s"], [359, "5 min 59 s"], [3599, "59 min 59 s"],
+    [3600, "1 h"], [3725, "1 h 2 min"], [86399, "23 h 59 min"],
+    [86400, "1 j"], [90061, "1 j 1 h"], [1209600, "14 j"],
+    [3599.99, "59 min 59 s"],
+  ]) assert.equal(format(seconds), expected);
+  // Respect HA-converted duration units, not only the native seconds unit.
+  assert.equal(format(1.5, "min"), "1 min 30 s");
+  assert.equal(format(1.5, "h"), "1 h 30 min");
+  assert.equal(format(1.5, "d"), "1 j 12 h");
+  assert.equal(format(2, "w"), "14 j");
+  assert.equal(format(1500, "ms"), "1 s");
+  assert.equal(format(1500000, "μs"), "1 s");
+});
+
+test("boot age uses the five card languages with fallback", () => {
+  const card = new (cardClass())();
+  for (const [language, minute, hour, day] of [
+    ["fr-FR", "5 min 59 s", "1 h 2 min", "1 j 1 h"],
+    ["en-GB", "5 min 59 s", "1 h 2 min", "1 d 1 h"],
+    ["de-DE", "5 Min. 59 Sek.", "1 Std. 2 Min.", "1 T 1 Std."],
+    ["it-IT", "5 min 59 s", "1 h 2 min", "1 g 1 h"],
+    ["sv-SE", "5 min 59 s", "1 tim 2 min", "1 d 1 tim"],
+    ["xx", "5 min 59 s", "1 h 2 min", "1 d 1 h"],
+  ]) {
+    card._hass = { locale: { language } };
+    const format = (state) => card._formatObservedBootAge({
+      state: String(state), attributes: { unit_of_measurement: "s" },
+    });
+    assert.equal(format(359), minute, language);
+    assert.equal(format(3725), hour, language);
+    assert.equal(format(90061), day, language);
+  }
+});
+
+test("invalid and unavailable boot ages never fabricate zero or seconds", () => {
+  const card = new (cardClass())();
+  assert.equal(card._formatObservedBootAge(undefined), null);
+  for (const state of ["unknown", "unavailable", "", "  ", "-1", "NaN", "Infinity",
+    "0x10", "3,5", "1e999", "9007199254740992", null]) {
+    assert.equal(card._formatObservedBootAge({ state, attributes: { unit_of_measurement: "s" } }), null);
+  }
+  for (const unit of ["", "m", "y", "bogus", "constructor"]) {
+    assert.equal(card._formatObservedBootAge({ state: "359", attributes: { unit_of_measurement: unit } }), null);
+  }
+  card._panelEntityIds = () => new Set(["sensor.age"]);
+  card._scopedStates = () => [{
+    entityId: "sensor.age", registryEntry: { unique_id: "panel_a_observed_boot_age" },
+    stateObj: { state: "unavailable", attributes: { unit_of_measurement: "s" } },
+  }];
+  card._t = key => key;
+  const html = card._renderPanelBoot();
+  assert.match(html, /network.boot_age[\s\S]*system.state_unknown/);
+  assert.doesNotMatch(html, /0 network.duration.second/);
 });

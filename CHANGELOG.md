@@ -4,6 +4,32 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1-beta.4] - 2026-12-23
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.4`
+- SPC FlexC Card: `1.2.1`
+
+### Changed
+
+- Format the elapsed time since the last observed panel boot in seconds, minutes, hours or days using up to two adjacent localized units, in all five card languages. The Home Assistant sensor retains its native seconds unit and identity.
+
+### Tests
+
+- Verify duration boundaries, Home Assistant-converted units, malformed or unavailable values and all five card languages.
+### Real-world validation
+
+- The maintainer confirmed preservation of all four cumulative Ethernet totals across a Home Assistant restart to install beta.3 on SPC4300 firmware 3.16.1. A subsequent deliberate panel restart confirmed the dated observed boot, elapsed-time diagnostics, raw counter reset and correct continuation of all four cumulative totals.
+
+### Known limitations
+
+- The elapsed time refers to the last observed boot, not a native uptime counter; physical rollover handling remains to be verified. The new duration formatter has not yet been verified in a real browser.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.3...v1.2.1-beta.4
+
+---
+
 ## [1.2.1-beta.3] - 2026-12-22
 
 ### Version
