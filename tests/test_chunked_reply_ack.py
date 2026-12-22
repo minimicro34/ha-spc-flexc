@@ -6,6 +6,18 @@ from custom_components.spc_flexc.flexc.connection import (
 )
 
 
+def _context(seq: int) -> dict[str, int]:
+    return {
+        "protocol_id": 0x46,
+        "version": 1,
+        "connection_id": 3,
+        "spt_sequence": seq,
+        "rct_sequence": seq,
+        "spt_account": 5,
+        "rct_identifier": 6,
+    }
+
+
 def _message(application_length: int) -> dict:
     return {
         "application_length": application_length,
@@ -139,14 +151,16 @@ async def test_three_part_reply_is_acknowledged_cumulatively_and_reassembled() -
         length = 25000 if index == 0 else REPLY_CHUNK_LENGTH
         await client._handle_message(
             {
+                **_context(index),
                 "message_id": MSG_DATA,
-                "rct_sequence": index,
                 "new_application_message": index == 0,
                 "application_length": length,
                 "data_header": length.to_bytes(4, "big") + b"\x01\x00\x00\x00",
                 "app_data": part,
+                "plain": part,
             }
         )
+        assert client._command_context == _context(index)
 
     assert acked == [10240, 20480, 25000]
     assert pending.result() == reply.decode()
@@ -181,13 +195,13 @@ def _data(seq: int, data: bytes, *, start: bool, total: int = 25000) -> dict:
 
     length = total if start else REPLY_CHUNK_LENGTH
     return {
+        **_context(seq),
         "message_id": MSG_DATA,
-        "spt_sequence": seq,
-        "rct_sequence": seq,
         "new_application_message": start,
         "application_length": length,
         "data_header": length.to_bytes(4, "big") + b"\x01\x00\x00\x00",
         "app_data": data,
+        "plain": data,
     }
 
 
@@ -209,6 +223,7 @@ async def test_repeated_part_is_not_appended_twice() -> None:
     for message in (first, second, second, _data(3, reply[20480:], start=False)):
         await client._handle_message(message)
 
+    assert client._command_context == _context(3)
     assert acked == [10240, 20480, 20480, 25000]
     assert pending.result() == reply.decode()
 

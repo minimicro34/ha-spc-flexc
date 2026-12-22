@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import weakref
 import zlib
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -78,6 +79,19 @@ def _message() -> dict[str, object]:
     }
 
 
+def _expected_context(message: dict[str, object]) -> dict[str, object]:
+    """Expected outbound metadata, excluding all incoming frame payloads."""
+    return {
+        "protocol_id": message["protocol_id"],
+        "version": message["version"],
+        "connection_id": message["connection_id"],
+        "spt_sequence": message["spt_sequence"],
+        "rct_sequence": message["rct_sequence"],
+        "spt_account": message["spt_account"],
+        "rct_identifier": message["rct_identifier"],
+    }
+
+
 def test_integer_wire_helpers() -> None:
     """FlexC integer helpers use big-endian wire encoding."""
     assert _be16(b"\x12\x34") == 0x1234
@@ -101,7 +115,7 @@ def test_client_initialization_from_hex_key() -> None:
     assert client._reader is None
     assert client._writer is None
     assert client._closed is False
-    assert client._last_message is None
+    assert not hasattr(client, "_last_message")
     assert client._pending_reply is None
     assert client._poll_waiter is None
     assert client._response_length is None
@@ -234,6 +248,51 @@ async def test_handle_client_cleans_up_closed_session_and_pending_reply() -> Non
     assert isinstance(pending.exception(), FlexCConnectionError)
     writer.close.assert_called_once_with()
     writer.wait_closed.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_receiver_releases_decoded_frame_before_waiting() -> None:
+    """The receiver itself must not hold an obsolete decoded frame."""
+    client = _client()
+    wire = client._build_clone_ack(_message(), MSG_POLL)
+    parse_frame = client._parse_frame
+
+    class DecodedMessage(dict):
+        pass
+
+    references = []
+    waiting_with_released_frame = False
+
+    def parse(frame: bytes) -> dict:
+        decoded = DecodedMessage(parse_frame(frame))
+        references.append(weakref.ref(decoded))
+        return decoded
+
+    async def read(_reader) -> bytes:
+        nonlocal waiting_with_released_frame
+        if not references:
+            return wire
+        assert references[0]() is None
+        assert not hasattr(client, "_last_message")
+        assert client._command_context == _expected_context(_message())
+        waiting_with_released_frame = True
+        raise asyncio.IncompleteReadError(b"", 16)
+
+    client._parse_frame = parse
+    client._read_frame = read
+    client._send_wire = AsyncMock()
+    reader = MagicMock()
+    writer = MagicMock()
+    writer.get_extra_info.return_value = ("192.0.2.10", 12345)
+    writer.wait_closed = AsyncMock()
+
+    await client._handle_client(reader, writer)
+
+    assert waiting_with_released_frame
+    assert len(references) == 1
+    assert references[0]() is None
+    assert client._command_context is None
+    client._send_wire.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -426,7 +485,7 @@ async def test_recover_session_waits_for_fresh_command_context() -> None:
 
     async def establish_context() -> None:
         await asyncio.sleep(0)
-        client._command_context = _message()
+        client._command_context = _expected_context(_message())
         client._context_event.set()
 
     task = asyncio.create_task(establish_context())
@@ -483,11 +542,13 @@ async def test_handle_message_connection_and_poll_context() -> None:
 
     poll = _message()
     poll["message_id"] = MSG_POLL
+    poll["plain"] = b"synthetic-private-poll"
+    poll["app_data"] = b"synthetic-private-poll"
     waiter = asyncio.get_running_loop().create_future()
     client._poll_waiter = waiter
     await client._handle_message(poll)
 
-    assert client._command_context == poll
+    assert client._command_context == _expected_context(poll)
     assert client._rct_sequence == poll["rct_sequence"]
     assert client._context_event.is_set()
     assert waiter.result() == poll
@@ -542,14 +603,15 @@ async def test_unsolicited_event_refreshes_idle_command_context() -> None:
     client = _client()
     client._send_wire = AsyncMock()
     client._build_clone_ack = MagicMock(return_value=b"ack")
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
 
     event = {
         **_message(),
         "message_id": MSG_EVENT,
         "rct_sequence": 41,
-        "app_data": b"event",
+        "app_data": b"synthetic-private-event",
+        "plain": b"synthetic-private-event",
     }
     with patch(
         "custom_components.spc_flexc.flexc.connection.parse_event_payload",
@@ -558,7 +620,7 @@ async def test_unsolicited_event_refreshes_idle_command_context() -> None:
         await client._handle_message(event)
 
     client._send_wire.assert_awaited_once_with(b"ack")
-    assert client._command_context == event
+    assert client._command_context == _expected_context(event)
     assert client._rct_sequence == 41
     assert client._context_event.is_set()
     assert client._awaiting_poll_after_event is False
@@ -569,7 +631,7 @@ async def test_unsolicited_event_refreshes_idle_command_context() -> None:
 async def test_event_ack_failure_does_not_promote_command_context() -> None:
     """A failed EVENT ACK must never seed a new outbound DATA sequence."""
     client = _client()
-    original = _message()
+    original = _expected_context(_message())
     client._command_context = original
     client._rct_sequence = int(original["rct_sequence"])
     client._context_event.set()
@@ -608,7 +670,7 @@ async def test_successive_unsolicited_events_use_latest_context() -> None:
             return_value=None,
         ):
             await client._handle_message(event)
-    assert client._command_context == event
+    assert client._command_context == _expected_context(event)
     assert client._rct_sequence == 42
     assert client._context_event.is_set()
     assert client._send_wire.await_count == 2
@@ -626,7 +688,8 @@ async def test_command_after_event_sends_without_waiting_for_poll() -> None:
         **_message(),
         "message_id": MSG_EVENT,
         "rct_sequence": 41,
-        "app_data": b"event",
+        "app_data": b"synthetic-private-event",
+        "plain": b"synthetic-private-event",
     }
     with patch(
         "custom_components.spc_flexc.flexc.connection.parse_event_payload",
@@ -637,7 +700,7 @@ async def test_command_after_event_sends_without_waiting_for_poll() -> None:
     task = asyncio.create_task(client.async_send_flexml("<FLEXML/>"))
     await asyncio.sleep(0)
     client._build_outbound_data.assert_called_once()
-    assert client._build_outbound_data.call_args.args[0] == event
+    assert client._build_outbound_data.call_args.args[0] == _expected_context(event)
     assert client._build_outbound_data.call_args.args[1] == 42
     assert client._pending_reply is not None
     client._pending_reply.set_result("<REPLY/>")
@@ -650,7 +713,7 @@ async def test_event_during_pending_command_preserves_reply_context() -> None:
     client = _client()
     client._send_wire = AsyncMock()
     client._build_clone_ack = MagicMock(return_value=b"ack")
-    original = _message()
+    original = _expected_context(_message())
     client._command_context = original
     client._context_event.set()
     pending = asyncio.get_running_loop().create_future()
@@ -700,7 +763,7 @@ async def test_handle_message_event_and_data() -> None:
     client._handle_incoming_data = MagicMock()
     await client._handle_message(data)
 
-    assert client._command_context == data
+    assert client._command_context == _expected_context(data)
     assert client._rct_sequence == data["rct_sequence"]
     client._handle_incoming_data.assert_called_once_with(data)
 
@@ -710,10 +773,56 @@ async def test_handle_message_event_and_data() -> None:
 
 
 @pytest.mark.asyncio
+async def test_user_lookup_releases_payload_and_chains_next_command() -> None:
+    """A parsed user reply leaves only outbound metadata, not decoded data."""
+    client = _client()
+    client.async_ensure_connected = AsyncMock()
+    client._send_wire = AsyncMock()
+    await client._handle_message({**_message(), "message_id": MSG_POLL})
+
+    task = asyncio.create_task(client.async_get_user_name(1))
+    await asyncio.sleep(0)
+    assert client._pending_reply is not None
+    response = (
+        b'<FLEXML_REPLY><REPLY_GET_USER_CONFIG RESULT="0">'
+        b'<USER_CONFIG USER_ID="1" USER_NAME="Test user" '
+        b'PIN="synthetic-private-value" />'
+        b"</REPLY_GET_USER_CONFIG></FLEXML_REPLY>"
+    )
+    application = response + b"\x00" * (-len(response) % 16)
+    data = client._parse_frame(client._build_outbound_data(_message(), 53, application))
+    assert b"synthetic-private-value" in data["plain"]
+    await client._handle_message(data)
+    assert await task == "Test user"
+
+    assert client._command_context == _expected_context(data)
+    assert client._response_buffer == bytearray()
+    assert client._response_length is None
+    assert client._ack_last_part is None
+    assert client._pending_reply is None
+    ack = client._parse_frame(client._send_wire.await_args.args[0])
+    assert ack["message_id"] == MSG_DATA_ACK
+    assert ack["data_header"] == data["data_header"]
+    assert ack["rct_sequence"] == 53
+
+    # The next command must use the DATA reply's sequence and session identity.
+    followup = asyncio.create_task(client.async_send_flexml("<FLEXML/>"))
+    await asyncio.sleep(0)
+    outbound = client._parse_frame(client._send_wire.await_args.args[0])
+    assert outbound["message_id"] == MSG_DATA
+    assert outbound["rct_sequence"] == 54
+    for key in ("connection_id", "spt_sequence", "spt_account", "rct_identifier"):
+        assert outbound[key] == data[key]
+    assert client._pending_reply is not None
+    client._pending_reply.set_result("<REPLY/>")
+    assert await followup == "<REPLY/>"
+
+
+@pytest.mark.asyncio
 async def test_handle_message_error_clears_context_and_fails_pending_reply() -> None:
     """Explicit FlexC ERROR invalidates context and propagates to the command."""
     client = _client()
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
     pending = asyncio.get_running_loop().create_future()
     client._pending_reply = pending
@@ -821,7 +930,7 @@ async def test_repeated_events_do_not_require_poll_resync() -> None:
     client = _client()
     client._send_wire = AsyncMock()
     client._build_clone_ack = MagicMock(return_value=b"ack")
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
 
     for sequence in (41, 42):
@@ -840,7 +949,7 @@ async def test_repeated_events_do_not_require_poll_resync() -> None:
         assert client._awaiting_poll_after_event is False
         assert client._context_event.is_set()
 
-    assert client._command_context == event
+    assert client._command_context == _expected_context(event)
     assert client._rct_sequence == 42
 
 
@@ -850,7 +959,7 @@ async def test_data_reply_restores_context_after_unsolicited_event() -> None:
     client = _client()
     client._send_wire = AsyncMock()
     client._build_clone_ack = MagicMock(return_value=b"ack")
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
 
     event = {**_message(), "message_id": MSG_EVENT, "app_data": b"event"}
@@ -860,7 +969,7 @@ async def test_data_reply_restores_context_after_unsolicited_event() -> None:
     ):
         await client._handle_message(event)
 
-    assert client._command_context == event
+    assert client._command_context == _expected_context(event)
     assert client._awaiting_poll_after_event is False
 
     data = {
@@ -874,7 +983,7 @@ async def test_data_reply_restores_context_after_unsolicited_event() -> None:
     client._handle_incoming_data = MagicMock()
     await client._handle_message(data)
 
-    assert client._command_context == data
+    assert client._command_context == _expected_context(data)
     assert client._context_event.is_set()
     assert client._awaiting_poll_after_event is False
     client._handle_incoming_data.assert_called_once_with(data)
@@ -899,7 +1008,7 @@ async def test_precommand_event_resync_waits_until_fresh_poll() -> None:
     await client._handle_message(poll)
 
     assert await waiting >= 0.0
-    assert client._command_context == poll
+    assert client._command_context == _expected_context(poll)
     assert client._awaiting_poll_after_event is False
     assert await client.async_wait_for_event_resync() == 0.0
 
@@ -1019,7 +1128,7 @@ async def test_stale_command_timeout_does_not_close_new_connection() -> None:
     client = _client()
     client.async_ensure_connected = AsyncMock()
     client._send_wire = AsyncMock()
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
     client._session_generation = 1
     old_writer = MagicMock()
@@ -1028,7 +1137,7 @@ async def test_stale_command_timeout_does_not_close_new_connection() -> None:
     async def send_and_replace(_wire: bytes) -> None:
         client._session_generation = 2
         client._writer = MagicMock()
-        client._command_context = _message()
+        client._command_context = _expected_context(_message())
         client._context_event.set()
 
     client._send_wire.side_effect = send_and_replace
@@ -1297,7 +1406,7 @@ async def test_command_reply_timeout_by_kind(
     """Only log reads receive the extended reply deadline."""
     client = _client()
     client.async_ensure_connected = AsyncMock()
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
 
     async def send_reply(_wire: bytes) -> None:
@@ -1328,7 +1437,7 @@ async def test_command_function_is_built_after_the_wait_for_context() -> None:
     await asyncio.sleep(0)
     build.assert_not_called()
 
-    client._command_context = _message()
+    client._command_context = _expected_context(_message())
     client._context_event.set()
     await asyncio.sleep(0)
     await asyncio.sleep(0)

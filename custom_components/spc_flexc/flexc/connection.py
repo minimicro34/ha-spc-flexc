@@ -142,6 +142,19 @@ def _put32(value: int) -> bytes:
     return int(value & 0xFFFFFFFF).to_bytes(4, "big")
 
 
+def _command_context_from_message(message: Mapping[str, Any]) -> dict[str, int]:
+    """Keep only the metadata needed to build the next outbound DATA frame."""
+    return {
+        "protocol_id": int(message["protocol_id"]),
+        "version": int(message["version"]),
+        "connection_id": int(message["connection_id"]),
+        "spt_sequence": int(message["spt_sequence"]),
+        "rct_sequence": int(message["rct_sequence"]),
+        "spt_account": int(message["spt_account"]),
+        "rct_identifier": int(message["rct_identifier"]),
+    }
+
+
 def _chunk_ack_source(
     message: Mapping[str, Any], acknowledged: int | None = None
 ) -> dict[str, Any]:
@@ -236,7 +249,6 @@ class FlexCClient:
         self._connection_lock = asyncio.Lock()
         self._command_lock = asyncio.Lock()
 
-        self._last_message: dict[str, Any] | None = None
         self._rct_sequence = INITIAL_RCT_SEQUENCE
 
         self._trace_counter = 0
@@ -267,7 +279,7 @@ class FlexCClient:
         # A fresh POLL initializes the context. Each validated DATA reply then
         # becomes the context for the following command. This avoids waiting
         # for another POLL before every FLEXML request.
-        self._command_context: dict[str, Any] | None = None
+        self._command_context: dict[str, int] | None = None
         self._context_event = asyncio.Event()
         self._recovery_started_at: float | None = None
         # An acknowledged unsolicited EVENT refreshes the idle DATA context.
@@ -380,12 +392,14 @@ class FlexCClient:
                 async with asyncio.timeout(FRAME_IDLE_TIMEOUT):
                     frame = await self._read_frame(reader)
                 message = self._parse_frame(frame)
+                del frame
 
                 if not message["sha1_ok"]:
                     _LOGGER.warning(
                         "Ignoring FlexC message 0x%02X with invalid SHA-1",
                         message["message_id"],
                     )
+                    del message
                     continue
 
                 # The old reader can still return a complete buffered frame
@@ -394,10 +408,11 @@ class FlexCClient:
                     break
 
                 self._diagnose_session_identity(message)
-                self._last_message = message
                 self._rct_sequence = message["rct_sequence"]
 
                 await self._handle_message(message)
+                # Do not keep the decoded frame while waiting for the next one.
+                del message
 
         except TimeoutError:
             _LOGGER.warning(
@@ -909,7 +924,7 @@ class FlexCClient:
             # the authoritative context for the next request.
             if self._pending_reply is None:
                 was_waiting_for_poll = self._awaiting_poll_after_event
-                self._command_context = dict(message)
+                self._command_context = _command_context_from_message(message)
                 self._rct_sequence = int(message["rct_sequence"])
                 self._awaiting_poll_after_event = False
                 self._context_event.set()
@@ -971,7 +986,7 @@ class FlexCClient:
             # waiting up to one polling interval for a new POLL. An in-flight
             # DATA reply remains authoritative for its own command chain.
             if self._pending_reply is None:
-                self._command_context = dict(message)
+                self._command_context = _command_context_from_message(message)
                 self._rct_sequence = int(message["rct_sequence"])
                 self._awaiting_poll_after_event = False
                 self._event_resync_started_at = None
@@ -1022,7 +1037,7 @@ class FlexCClient:
 
             # Promote every validated DATA reply to the transport context for
             # the next FLEXML command.
-            self._command_context = dict(message)
+            self._command_context = _command_context_from_message(message)
             self._rct_sequence = int(message["rct_sequence"])
             self._awaiting_poll_after_event = False
             self._context_event.set()

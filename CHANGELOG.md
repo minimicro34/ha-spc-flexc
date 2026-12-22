@@ -14,6 +14,35 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Debug logging of a FlexC reply without `FLEXML_REPLY` now records only its size, not its content, which could include user PINs, card numbers or web passwords.
 
+## [1.2.1-beta.1] - 2026-12-21
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.1`
+- SPC FlexC Card: `1.2.0` (unchanged)
+
+### Changed
+
+- Minimize unnecessary retention of decoded FlexC frame contents by retaining only the command context metadata needed for subsequent requests. Preserve acknowledgements, multipart replies, command serialization and session recovery ([#70](https://github.com/minimicro34/ha-spc-flexc/pull/70)).
+- Use the official Home Assistant pytest Bluetooth extra to keep test dependencies compatible with the matching Home Assistant environment ([#69](https://github.com/minimicro34/ha-spc-flexc/pull/69)). This does not change runtime dependencies. Changes to the integration manifest or Python code now trigger the compatibility matrix.
+
+### Tests
+
+- Extend transport regression tests for command context cleanup, decoded frame lifetime, acknowledgements and subsequent commands after multipart replies.
+
+### Known limitations
+
+- This transport hardening reduces unnecessary data retention; it is not a guarantee of memory erasure. Real-panel validation of this beta remains pending.
+- Read-only user, profile and calendar discovery remains a separate future development phase.
+
+### Contributors
+
+- Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for identifying the test dependency incompatibility and for the configuration-discovery collaboration that prompted the transport review.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.0...v1.2.1-beta.1
+
+---
+
 ## [1.2.0] - 2026-12-20
 
 ### Version

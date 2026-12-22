@@ -54,6 +54,19 @@ def _message() -> dict[str, object]:
     }
 
 
+def _expected_context(message: dict[str, object]) -> dict[str, object]:
+    """Expected outbound metadata, excluding all incoming frame payloads."""
+    return {
+        "protocol_id": message["protocol_id"],
+        "version": message["version"],
+        "connection_id": message["connection_id"],
+        "spt_sequence": message["spt_sequence"],
+        "rct_sequence": message["rct_sequence"],
+        "spt_account": message["spt_account"],
+        "rct_identifier": message["rct_identifier"],
+    }
+
+
 @pytest.fixture
 def client() -> FlexCClient:
     """Use the existing test client's dummy credentials and stub network writes."""
@@ -86,7 +99,7 @@ async def test_event_between_commands_uses_acknowledged_event_context(
     data = _incoming(MSG_DATA, sequence=10)
     client._handle_incoming_data = MagicMock()
     await client._handle_message(data)
-    assert client._command_context == data
+    assert client._command_context == _expected_context(data)
     assert client._context_event.is_set()
 
     event = _incoming(MSG_EVENT, sequence=11)
@@ -96,7 +109,7 @@ async def test_event_between_commands_uses_acknowledged_event_context(
     ):
         await client._handle_message(event)
 
-    assert client._command_context == event
+    assert client._command_context == _expected_context(event)
     assert client._rct_sequence == 11
     assert client._context_event.is_set()
     assert client._awaiting_poll_after_event is False
@@ -104,7 +117,7 @@ async def test_event_between_commands_uses_acknowledged_event_context(
 
     poll = _incoming(MSG_POLL, sequence=12)
     await client._handle_message(poll)
-    assert client._command_context == poll
+    assert client._command_context == _expected_context(poll)
     assert client._context_event.is_set()
     assert client._awaiting_poll_after_event is False
 
@@ -122,7 +135,7 @@ async def test_multiple_events_refresh_context_without_poll(
         for sequence in (101, 102, 103):
             event = _incoming(MSG_EVENT, sequence=sequence)
             await client._handle_message(event)
-            assert client._command_context == event
+            assert client._command_context == _expected_context(event)
             assert client._rct_sequence == sequence
             assert not client._awaiting_poll_after_event
             assert client._context_event.is_set()
@@ -137,7 +150,7 @@ async def test_event_during_command_keeps_reply_context_authoritative(
     client: FlexCClient,
 ) -> None:
     """EVENT and POLL cannot displace the context of an in-flight command."""
-    original = _incoming(MSG_DATA, sequence=200)
+    original = _expected_context(_incoming(MSG_DATA, sequence=200))
     client._command_context = original
     client._context_event.set()
     pending = asyncio.get_running_loop().create_future()
@@ -157,7 +170,7 @@ async def test_event_during_command_keeps_reply_context_authoritative(
 
     reply = _incoming(MSG_DATA, sequence=203)
     await client._handle_message(reply)
-    assert client._command_context == reply
+    assert client._command_context == _expected_context(reply)
     assert client._rct_sequence == 203
     assert not client._awaiting_poll_after_event
     client._handle_incoming_data.assert_called_once_with(reply)
@@ -182,7 +195,9 @@ async def test_event_during_command_then_next_event_refreshes_context(
         client._pending_reply = None
         await client._handle_message(_incoming(MSG_EVENT, sequence=303))
 
-    assert client._command_context == _incoming(MSG_EVENT, sequence=303)
+    assert client._command_context == _expected_context(
+        _incoming(MSG_EVENT, sequence=303)
+    )
     assert client._rct_sequence == 303
     assert not client._awaiting_poll_after_event
     assert client._context_event.is_set()
@@ -201,7 +216,7 @@ async def test_new_handshake_resets_wait_for_poll_flag(client: FlexCClient) -> N
     ):
         await client._handle_message(_incoming(MSG_EVENT))
     assert not client._awaiting_poll_after_event
-    assert client._command_context == _incoming(MSG_EVENT)
+    assert client._command_context == _expected_context(_incoming(MSG_EVENT))
 
     # The local flag is reset by _handle_client() at TCP connection acceptance,
     # not by the handshake message handler. Test the handshake's context behavior
@@ -241,10 +256,9 @@ async def test_ludovic_timeout_patterns_use_event_context_without_poll(
         return_value=None,
     ):
         await client._handle_message(_incoming(MSG_EVENT, sequence=501))
-    assert client._command_context == _incoming(MSG_EVENT, sequence=501), (
-        timestamp,
-        command,
-    )
+    assert client._command_context == _expected_context(
+        _incoming(MSG_EVENT, sequence=501)
+    ), (timestamp, command)
     assert client._context_event.is_set(), (timestamp, command)
     assert client._rct_sequence == 501, (timestamp, command)
     await client._handle_message(_incoming(MSG_POLL, sequence=502))
