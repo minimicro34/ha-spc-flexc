@@ -18,11 +18,13 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Tests
 
 - Verify duration boundaries, Home Assistant-converted units, malformed or unavailable values and all five card languages.
-- The maintainer confirmed the dated observed boot and elapsed-time diagnostics on SPC4300 firmware 3.16.1 with beta.3 after a deliberate panel restart.
+### Real-world validation
+
+- The maintainer confirmed preservation of all four cumulative Ethernet totals across a Home Assistant restart to install beta.3 on SPC4300 firmware 3.16.1. A subsequent deliberate panel restart confirmed the dated observed boot, elapsed-time diagnostics, raw counter reset and correct continuation of all four cumulative totals.
 
 ### Known limitations
 
-- The elapsed time refers to the last observed boot, not a native uptime counter; physical rollover and cumulative restart persistence remain to be verified. The new duration formatter has not yet been verified in a real browser.
+- The elapsed time refers to the last observed boot, not a native uptime counter; physical rollover handling remains to be verified. The new duration formatter has not yet been verified in a real browser.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.3...v1.2.1-beta.4
 
