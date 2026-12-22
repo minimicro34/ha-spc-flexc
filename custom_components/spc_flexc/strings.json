@@ -62,6 +62,12 @@
       "xbus_tamper_isolated": {"name": "Isolation"}
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Ethernet packets sent – Estimated cumulative"},
+      "ethernet_tx_bytes_total": {"name": "Ethernet data sent – Estimated cumulative"},
+      "ethernet_rx_packets_total": {"name": "Ethernet packets received – Estimated cumulative"},
+      "ethernet_rx_bytes_total": {"name": "Ethernet data received – Estimated cumulative"},
+      "last_observed_boot": {"name": "Last observed boot"},
+      "observed_boot_age": {"name": "Time since observed boot"},
       "door_last_access": {
         "name": "Last access",
         "state": {

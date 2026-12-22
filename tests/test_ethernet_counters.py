@@ -8,6 +8,7 @@ from homeassistant.const import EntityCategory
 
 from custom_components.spc_flexc.const import ETHERNET_COUNTER_INTERVAL
 from custom_components.spc_flexc.coordinator import SpcFlexCCoordinator
+from custom_components.spc_flexc.ethernet_history import EthernetHistory
 from custom_components.spc_flexc.flexc.connection import FlexCCommandTimeout
 from custom_components.spc_flexc.flexc.flexml import FlexMLError, FlexMLReplyError
 from custom_components.spc_flexc.flexc.panel_status import (
@@ -18,7 +19,11 @@ from custom_components.spc_flexc.flexc.panel_status import (
 from custom_components.spc_flexc.models import SpcState
 from custom_components.spc_flexc.sensor import (
     ETHERNET_COUNTER_DESCRIPTIONS,
+    ETHERNET_TOTAL_DESCRIPTIONS,
     SpcEthernetCounterSensor,
+    SpcEthernetTotalSensor,
+    SpcObservedBootAgeSensor,
+    SpcObservedBootSensor,
 )
 
 # Reply shape from an SPC4300 (firmware 3.14.1); addresses replaced.
@@ -67,6 +72,8 @@ def test_parse_error_raises() -> None:
 def _coordinator(listeners: int = 1, generation: int = 1) -> MagicMock:
     coordinator = MagicMock()
     coordinator.state = SpcState()
+    coordinator._ethernet_history = EthernetHistory()
+    coordinator._ethernet_history_generation = None
     coordinator._ethernet_counter_listeners = listeners
     coordinator._ethernet_counters_read_at = None
     coordinator._ethernet_unsupported_generation = None
@@ -285,3 +292,31 @@ async def test_transport_failure_while_setting_the_clock_skips_the_counters() ->
     coordinator._async_keep_clock_in_sync_locked.assert_awaited_once()
     coordinator._async_read_ethernet_counters_locked.assert_not_awaited()
     assert coordinator.state.ethernet_counters == {}
+
+
+def test_totals_and_boot_sensors_are_separate_and_optional() -> None:
+    coordinator = MagicMock()
+    coordinator.entry.entry_id = "entry"
+    coordinator.data = SpcState()
+    coordinator._ethernet_history = EthernetHistory()
+    coordinator.last_update_success = True
+    sensors = [
+        SpcEthernetTotalSensor(coordinator, description)
+        for description in ETHERNET_TOTAL_DESCRIPTIONS
+    ]
+    assert len({sensor.unique_id for sensor in sensors}) == 4
+    for sensor in sensors:
+        assert sensor.entity_registry_enabled_default is False
+        assert sensor.entity_category is EntityCategory.DIAGNOSTIC
+        assert sensor.state_class is SensorStateClass.TOTAL_INCREASING
+        assert sensor.available is False
+    coordinator.data.ethernet_totals = dict(COUNTERS)
+    for sensor in sensors:
+        assert sensor.available
+        assert sensor.native_value == COUNTERS[sensor.entity_description.key]
+    for sensor in (
+        SpcObservedBootSensor(coordinator),
+        SpcObservedBootAgeSensor(coordinator),
+    ):
+        assert sensor.entity_registry_enabled_default is False
+        assert sensor.native_value is None

@@ -70,6 +70,12 @@
       }
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Pacchetti Ethernet inviati – Totale stimato"},
+      "ethernet_tx_bytes_total": {"name": "Dati Ethernet inviati – Totale stimato"},
+      "ethernet_rx_packets_total": {"name": "Pacchetti Ethernet ricevuti – Totale stimato"},
+      "ethernet_rx_bytes_total": {"name": "Dati Ethernet ricevuti – Totale stimato"},
+      "last_observed_boot": {"name": "Ultimo avvio osservato"},
+      "observed_boot_age": {"name": "Tempo dall’ultimo avvio osservato"},
       "xbus_aux_voltage": {
         "name": "Tensione ausiliaria"
       },

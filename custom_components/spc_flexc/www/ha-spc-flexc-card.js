@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 
 // One in-flight clock action per panel in this loaded dashboard page.
 const spcClockBusy = new Set();
@@ -2389,12 +2389,45 @@ class SpcFlexCCard extends HTMLElement {
       );
     }).join("");
 
+    const totalRows = keys.map((key) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}_total`)
+      );
+      const value = this._formatEthernetCounter(key, match?.stateObj);
+      if (!match) missing++;
+      return this._technicalLine(
+        this._t(`network.${key}`),
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+    const bootRows = [
+      ["last_observed_boot", "network.last_boot", (state) => this._formatDateTime(state?.state)],
+      ["observed_boot_age", "network.boot_age", (state) => this._valueWithUnit(state)],
+    ].map(([key, label, formatter]) => {
+      const match = scoped.find(({ registryEntry }) =>
+        String(registryEntry?.unique_id || "").endsWith(`_${key}`)
+      );
+      if (!match) missing++;
+      const value = formatter(match?.stateObj);
+      return this._technicalLine(
+        this._t(label),
+        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+        value === null ? "muted" : ""
+      );
+    }).join("");
+
     return `<div class="technical-section" data-technical-section="ethernet-counters">
       <div class="technical-section-title">${this._t("network.title")}</div>
       <details class="system-detail-card" data-system-detail-key="ethernet-counters">
         <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
         <div class="system-detail-body">
           ${rows}
+          <div class="technical-section-title">${this._t("network.total_title")}</div>
+          ${totalRows}
+          <div class="muted">${this._t("network.total_note")}</div>
+          ${bootRows}
+          <div class="muted">${this._t("network.boot_note")}</div>
           ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
           <div class="muted">${this._t("network.note")}</div>
         </div>
@@ -5024,6 +5057,11 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "Eio",
     "network.unit.ZiB": "Zio",
     "network.unit.YiB": "Yio",
+    "network.total_title": "Trafic cumulé estimé",
+    "network.total_note": "Depuis le début du suivi ; le trafic manquant peut ne pas être récupérable.",
+    "network.last_boot": "Dernier démarrage observé",
+    "network.boot_age": "Temps depuis le démarrage observé",
+    "network.boot_note": "Le démarrage provient d’un événement observé, pas d’un compteur de disponibilité natif.",
     "network.title": "Réseau Ethernet",
     "network.tx_packets": "Paquets Ethernet envoyés",
     "network.tx_bytes": "Données Ethernet envoyées",
@@ -5326,6 +5364,11 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Estimated cumulative traffic",
+    "network.total_note": "Since observation began; missing traffic may not be recoverable.",
+    "network.last_boot": "Last observed boot",
+    "network.boot_age": "Time since observed boot",
+    "network.boot_note": "Boot time is from an observed event, not a native uptime counter.",
     "network.title": "Ethernet network",
     "network.tx_packets": "Ethernet packets sent",
     "network.tx_bytes": "Ethernet data sent",
@@ -5628,6 +5671,11 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Traffico cumulativo stimato",
+    "network.total_note": "Dall’inizio del monitoraggio; il traffico mancante potrebbe non essere recuperabile.",
+    "network.last_boot": "Ultimo avvio osservato",
+    "network.boot_age": "Tempo dall’ultimo avvio osservato",
+    "network.boot_note": "L’avvio deriva da un evento osservato, non da un contatore di uptime nativo.",
     "network.title": "Rete Ethernet",
     "network.tx_packets": "Pacchetti Ethernet inviati",
     "network.tx_bytes": "Dati Ethernet inviati",
@@ -5930,6 +5978,11 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Uppskattad ackumulerad trafik",
+    "network.total_note": "Sedan övervakningen började; saknad trafik kanske inte kan återställas.",
+    "network.last_boot": "Senast observerade start",
+    "network.boot_age": "Tid sedan observerad start",
+    "network.boot_note": "Starttiden kommer från en observerad händelse, inte en inbyggd drifttidsräknare.",
     "network.title": "Ethernet-nätverk",
     "network.tx_packets": "Ethernet skickade paket",
     "network.tx_bytes": "Ethernet skickad data",
@@ -6215,6 +6268,11 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "clock.failed": "Synchronisierung nicht bestätigt: {error}. Die Karte hat den Befehl nicht wiederholt.",
     "network.unit.packet.one": "Paket",
     "network.unit.packet.other": "Pakete",
+    "network.total_title": "Geschätzter kumulierter Verkehr",
+    "network.total_note": "Seit Beginn der Überwachung; fehlender Verkehr kann möglicherweise nicht rekonstruiert werden.",
+    "network.last_boot": "Letzter beobachteter Start",
+    "network.boot_age": "Zeit seit beobachtetem Start",
+    "network.boot_note": "Die Startzeit stammt aus einem beobachteten Ereignis, nicht aus einem nativen Laufzeitzähler.",
     "network.title": "Ethernet-Netzwerk",
     "network.tx_packets": "Gesendete Ethernet-Pakete",
     "network.tx_bytes": "Gesendete Ethernet-Daten",

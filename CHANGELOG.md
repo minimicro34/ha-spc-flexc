@@ -4,6 +4,18 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Four optional estimated cumulative Ethernet traffic sensors alongside the existing raw counters, including conservative handling of an observed 32-bit TX bytes rollover and inferred resets.
+- Optional last observed boot and elapsed-since-boot diagnostics using the dated FlexC system boot event. No automatic native journal reads or additional polling.
+- SPC FlexC Card 1.2.1 displays the new diagnostic entities separately from the original counters.
+
+### Known limitations
+
+- Cumulative traffic is an estimate from the initial observation; missing samples and ambiguous resets or unknown counter widths may lose increments. The boot diagnostics do not provide native uptime and may be stale if a boot event was missed. Real-panel validation remains pending.
+
 ## [1.2.1-beta.1] - 2026-12-21
 
 ### Version

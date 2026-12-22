@@ -1,6 +1,7 @@
 """Sensor entities for the SPC FlexC integration."""
 
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -100,6 +101,15 @@ ETHERNET_COUNTER_DESCRIPTIONS = (
 )
 
 
+ETHERNET_TOTAL_DESCRIPTIONS = tuple(
+    replace(
+        description,
+        translation_key=f"{description.translation_key}_total",
+    )
+    for description in ETHERNET_COUNTER_DESCRIPTIONS
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -116,6 +126,14 @@ async def async_setup_entry(
         + [
             SpcEthernetCounterSensor(coordinator, description)
             for description in ETHERNET_COUNTER_DESCRIPTIONS
+        ]
+        + [
+            SpcEthernetTotalSensor(coordinator, description)
+            for description in ETHERNET_TOTAL_DESCRIPTIONS
+        ]
+        + [
+            SpcObservedBootSensor(coordinator),
+            SpcObservedBootAgeSensor(coordinator),
         ]
     )
     known_ats: set[int] = set()
@@ -385,6 +403,56 @@ class SpcEthernetCounterSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEnt
     @property
     def native_value(self) -> int | None:
         return self.coordinator.data.ethernet_counters.get(self.entity_description.key)
+
+
+class SpcEthernetTotalSensor(SpcEthernetCounterSensor):
+    """Estimated cumulative traffic, separate from the panel's raw counters."""
+
+    @property
+    def available(self) -> bool:
+        return (
+            self.coordinator.last_update_success
+            and self.entity_description.key in self.coordinator.data.ethernet_totals
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.ethernet_totals.get(self.entity_description.key)
+
+
+class SpcObservedBootSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):
+    """Timestamp of the latest dated boot event actually observed."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "last_observed_boot"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: SpcFlexCCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id(coordinator)}_{self._attr_translation_key}"
+        self._attr_device_info = build_device_info(coordinator)
+
+    @property
+    def native_value(self) -> datetime | int | None:
+        return self.coordinator._ethernet_history.last_boot
+
+
+class SpcObservedBootAgeSensor(SpcObservedBootSensor):
+    """Elapsed time since the observed boot, not a native uptime counter."""
+
+    _attr_translation_key = "observed_boot_age"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+
+    @property
+    def native_value(self) -> int | None:
+        boot = self.coordinator._ethernet_history.last_boot
+        if boot is None:
+            return None
+        elapsed = (datetime.now(UTC) - boot).total_seconds()
+        return int(elapsed) if elapsed >= 0 else None
 
 
 class SpcPanelSensor(CoordinatorEntity[SpcFlexCCoordinator], SensorEntity):

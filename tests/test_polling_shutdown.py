@@ -140,6 +140,7 @@ async def test_explicit_coordinator_shutdown_while_ha_running_does_not_warn(
     coordinator._reconnect_reconcile_task = None
     coordinator._discovery_task = None
     coordinator.client.async_close = AsyncMock()
+    coordinator._ethernet_history_changed = False
 
     with patch(
         "custom_components.spc_flexc.coordinator.poll_delay_for_phase",

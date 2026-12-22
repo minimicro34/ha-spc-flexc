@@ -44,6 +44,7 @@ async def async_setup_entry(
     await coordinator.async_restore_panel_tamper()
     await coordinator.async_restore_area_history()
     await coordinator.async_restore_door_history()
+    await coordinator.async_restore_ethernet_history()
 
     # Fast first refresh:
     # connection + PANEL_SUMMARY only.

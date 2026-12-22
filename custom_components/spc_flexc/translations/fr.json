@@ -73,6 +73,12 @@
       }
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Paquets Ethernet envoyés – Cumul estimé"},
+      "ethernet_tx_bytes_total": {"name": "Données Ethernet envoyées – Cumul estimé"},
+      "ethernet_rx_packets_total": {"name": "Paquets Ethernet reçus – Cumul estimé"},
+      "ethernet_rx_bytes_total": {"name": "Données Ethernet reçues – Cumul estimé"},
+      "last_observed_boot": {"name": "Dernier démarrage observé"},
+      "observed_boot_age": {"name": "Temps depuis le démarrage observé"},
       "xbus_aux_voltage": {
         "name": "Tension auxiliaire"
       },
