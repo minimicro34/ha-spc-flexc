@@ -1,7 +1,9 @@
 """Conservative, persistent Ethernet traffic estimates."""
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime
+from hashlib import sha256
 from typing import Any
 
 from .const import ETHERNET_COUNTER_INTERVAL
@@ -9,6 +11,10 @@ from .flexc.panel_status import ETHERNET_COUNTERS
 
 MODULUS = 2**32
 MAX_ROLLOVER_GAP = 2 * ETHERNET_COUNTER_INTERVAL
+
+
+class EthernetRepairError(ValueError):
+    """The requested repair is invalid, stale or already used."""
 
 
 def _timestamp(value: Any) -> datetime | None:
@@ -39,6 +45,7 @@ class EthernetHistory:
     totals: dict[str, int] = field(default_factory=dict)
     sampled_at: datetime | None = None
     last_boot: datetime | None = None
+    repair: dict[str, Any] | None = None
 
     @classmethod
     def restore(cls, saved: Any) -> "EthernetHistory":
@@ -48,18 +55,58 @@ class EthernetHistory:
         totals = _snapshot(saved.get("totals"))
         previous = _snapshot(saved.get("previous"))
         sampled_at = _timestamp(saved.get("sampled_at"))
+        repair = saved.get("repair")
+        if repair is not None and not isinstance(repair, dict):
+            repair = {}
+        last_boot = _timestamp(saved.get("last_boot"))
         if not totals or not previous or sampled_at is None:
-            return cls(last_boot=_timestamp(saved.get("last_boot")))
-        return cls(previous, totals, sampled_at, _timestamp(saved.get("last_boot")))
+            return cls(last_boot=last_boot, repair=repair)
+        return cls(previous, totals, sampled_at, last_boot, repair)
 
     def dump(self) -> dict[str, Any]:
-        """Only persist counters and timestamps."""
+        """Persist diagnostic counters, timestamps and the one-time receipt."""
         return {
             "previous": dict(self.previous),
             "totals": dict(self.totals),
             "sampled_at": self.sampled_at.isoformat() if self.sampled_at else None,
             "last_boot": self.last_boot.isoformat() if self.last_boot else None,
+            "repair": self.repair,
         }
+
+    def preview_repair(self, offsets: dict[str, int]) -> dict[str, Any]:
+        """Prepare a one-time increase from a complete, unchanged history."""
+        if not _snapshot(offsets) or not any(offsets.values()):
+            raise EthernetRepairError("invalid_offsets")
+        if not self.previous or not self.totals or self.sampled_at is None:
+            raise EthernetRepairError("missing_history")
+        if self.repair is not None:
+            if self.repair.get("offsets") != offsets:
+                raise EthernetRepairError("already_repaired")
+            return dict(self.repair)
+        before = dict(self.totals)
+        after = {key: before[key] + offsets[key] for key in before}
+        confirmation = sha256(
+            json.dumps([self.dump(), offsets], sort_keys=True).encode()
+        ).hexdigest()
+        return {
+            "confirmation": confirmation,
+            "offsets": dict(offsets),
+            "before": before,
+            "after": after,
+            "sampled_at": self.sampled_at.isoformat(),
+        }
+
+    def apply_repair(
+        self, offsets: dict[str, int], confirmation: str, now: datetime
+    ) -> dict[str, Any]:
+        """Apply once; a repeated confirmation can never add the offsets again."""
+        preview = self.preview_repair(offsets)
+        if preview.get("confirmation") != confirmation:
+            raise EthernetRepairError("stale_confirmation")
+        if self.repair is None:
+            self.totals = dict(preview["after"])
+            self.repair = {**preview, "applied_at": now.isoformat()}
+        return dict(self.repair)
 
     def observe_boot(self, boot: datetime, now: datetime) -> bool:
         """Accept only a new, dated boot event, not an undated replay."""

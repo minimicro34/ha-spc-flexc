@@ -77,7 +77,7 @@ def _coordinator_stub() -> MagicMock:
 def test_poll_delay_for_phase_uses_fixed_monotonic_slots() -> None:
     """Test poll phases stay anchored instead of accumulating work-time drift."""
     loop = MagicMock()
-    loop.time.side_effect = [10.10, 10.10, 10.10, 110.91]
+    loop.time.side_effect = [10.10, 10.10, 10.10, 110.91, 10.9995, 11.0]
 
     with patch(
         "custom_components.spc_flexc.coordinator.asyncio.get_running_loop",
@@ -87,6 +87,8 @@ def test_poll_delay_for_phase_uses_fixed_monotonic_slots() -> None:
         assert poll_delay_for_phase(1.0 / 3.0, 1.0) == pytest.approx(0.2333333333)
         assert poll_delay_for_phase(2.0 / 3.0, 1.0) == pytest.approx(0.5666666667)
         assert poll_delay_for_phase(0.0, 1.0) == pytest.approx(0.09)
+        assert poll_delay_for_phase(0.0, 1.0) == 1.0
+        assert poll_delay_for_phase(0.0, 1.0) == 1.0
 
 
 def test_coordinator_value_helpers_reject_invalid_values() -> None:

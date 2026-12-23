@@ -187,6 +187,8 @@
     }
   },
   "exceptions": {
+    "ethernet_repair_invalid": {"message": "The offsets, history or confirmation are invalid, stale or already used."},
+    "ethernet_repair_save_failed": {"message": "Saving the repair was not confirmed. Do not generate a new correction; retry the identical confirmation to save without adding it again."},
     "no_loaded_entry": {
       "message": "No loaded SPC FlexC integration was found."
     },
@@ -275,6 +277,24 @@
     }
   },
   "services": {
+    "repair_ethernet_totals": {
+      "name": "Repair estimated Ethernet totals",
+      "description": "One-time local diagnostic correction. Provide four verified non-negative offsets. Without confirmation, previews only; repeat with the returned confirmation to save. Administrators only. Does not write to the panel or change Recorder history.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panel",
+          "description": "SPC FlexC panel. Needed only when there are several."
+        },
+        "offsets": {
+          "name": "Offsets",
+          "description": "Four integer offsets: TX_PACKETS, TX_BYTES, RX_PACKETS, RX_BYTES."
+        },
+        "confirmation": {
+          "name": "Confirmation",
+          "description": "Leave empty for preview; use the returned confirmation to apply."
+        }
+      }
+    },
     "get_log": {
       "name": "Read panel log",
       "description": "Reads a log from the SPC panel and returns its entries, newest first. Administrators only. Card data and undecoded panel fields are not returned; the panel's texts are returned as written. The panel always sends the complete log; the limit only reduces the number of entries returned.",

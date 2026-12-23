@@ -50,3 +50,19 @@ set_clock:
       selector:
         config_entry:
           integration: spc_flexc
+repair_ethernet_totals:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: spc_flexc
+    offsets:
+      required: true
+      example: '{"TX_PACKETS": 100, "TX_BYTES": 2000, "RX_PACKETS": 100, "RX_BYTES": 2000}'
+      selector:
+        object:
+    confirmation:
+      required: false
+      selector:
+        text:

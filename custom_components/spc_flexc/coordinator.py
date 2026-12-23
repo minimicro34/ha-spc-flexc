@@ -41,7 +41,7 @@ from .const import (
     ZONE_POLL_INTERVAL,
     ZONE_POLL_PHASE,
 )
-from .ethernet_history import EthernetHistory
+from .ethernet_history import EthernetHistory, EthernetRepairError
 from .flexc.connection import FlexCClient, FlexCCommandTimeout, FlexCError
 from .flexc.discovery import (
     async_discover_areas,
@@ -454,7 +454,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._ethernet_history_generation: int | None = None
         self._ethernet_history_changed = False
         self._ethernet_history_store: Store[dict[str, Any]] = Store(
-            hass, 1, f"{DOMAIN}.ethernet_history.{entry.entry_id}"
+            hass, 1, f"{DOMAIN}.ethernet_history.{entry.entry_id}", atomic_writes=True
         )
         self._ethernet_counter_listeners = 0
         self._ethernet_counters_read_at: float | None = None
@@ -503,6 +503,47 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             )
         except (HomeAssistantError, OSError, TypeError, ValueError):
             _LOGGER.warning("Could not schedule Ethernet diagnostic history save")
+
+    async def async_repair_ethernet_totals(
+        self, offsets: dict[str, int], confirmation: str | None = None
+    ) -> dict[str, Any]:
+        """Preview or durably save one diagnostic-only correction; no panel I/O."""
+        async with self._client_operation_lock:
+            history = self._ethernet_history
+            if self.hass.state in (CoreState.stopping, CoreState.stopped):
+                raise EthernetRepairError("stopping")
+            # Refuse a new repair if the current diagnostic sample is unavailable.
+            # A matching retry can still persist its receipt after a failed save.
+            if history.repair is None and (
+                not self.state.ethernet_counters
+                or self.state.ethernet_totals != history.totals
+                or self.state.ethernet_counters != history.previous
+            ):
+                raise EthernetRepairError("missing_history")
+            if confirmation is None:
+                return history.preview_repair(offsets)
+            receipt = history.apply_repair(offsets, confirmation, datetime.now(UTC))
+            self._ethernet_history_changed = True
+            # Keep the in-memory receipt even if the outcome of saving is uncertain.
+            # A retry of the same confirmation saves the same correction, not a second one.
+            await self._ethernet_history_store.async_save(history.dump())
+            # Store may log write failures instead of raising. A separate read-only
+            # Store avoids mistaking a pending delayed save for persisted data.
+            verification: Store[dict[str, Any]] = Store(
+                self.hass, 1, self._ethernet_history_store.key, read_only=True
+            )
+            saved = EthernetHistory.restore(await verification.async_load())
+            if (
+                saved.repair != receipt
+                or saved.totals != history.totals
+                or saved.previous != history.previous
+                or saved.sampled_at != history.sampled_at
+            ):
+                raise HomeAssistantError("Ethernet repair persistence not confirmed")
+            if self.state.ethernet_totals:
+                self.state.ethernet_totals = dict(history.totals)
+                self.async_set_updated_data(self.state)
+            return receipt
 
     def register_ethernet_counter_listener(self) -> Callable[[], None]:
         """Ask for the Ethernet counters; call the returned function to stop."""
