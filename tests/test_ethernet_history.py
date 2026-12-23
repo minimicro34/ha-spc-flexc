@@ -1,4 +1,4 @@
-"""Regression cases for the optional, conservative Ethernet totals."""
+"""Regression cases for the conservative Ethernet totals."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -66,16 +66,16 @@ def test_unknown_width_and_non_boundary_drop() -> None:
     assert history.observe(sample(50, 15, 50, 25), LATER) == sample(0, 5, 0, 5)
 
 
-def test_invalid_duplicate_and_long_gap_rebaseline() -> None:
+def test_invalid_duplicate_and_long_gap_increases() -> None:
     history = EthernetHistory()
     history.observe(sample(100, 10, 500, 20), START)
     assert history.observe({"TX_BYTES": 200}, LATER) == {}
     assert history.observe(sample(200, 20, 600, 30), START) == {}
     late = START + timedelta(hours=2)
-    assert history.observe(sample(300, 30, 700, 40), late) == sample(0, 0, 0, 0)
+    assert history.observe(sample(300, 30, 700, 40), late) == sample(200, 20, 200, 20)
     assert history.observe(
         sample(350, 35, 750, 45), late + timedelta(minutes=5)
-    ) == sample(50, 5, 50, 5)
+    ) == sample(250, 25, 250, 25)
 
 
 def test_invalid_storage() -> None:
@@ -88,3 +88,67 @@ def test_invalid_storage() -> None:
         EthernetHistory.restore({"last_boot": "2026-01-01T00:00:00"})
         == EthernetHistory()
     )
+
+
+def test_delayed_polling_does_not_discard_monotonic_deltas() -> None:
+    """A late read, followed by regular reads, must not permanently lose traffic."""
+    history = EthernetHistory()
+    history.observe(sample(1000, 100, 2000, 200), START)
+    assert history.observe(sample(1500, 150, 2800, 280), LATER) == sample(
+        500, 50, 800, 80
+    )
+    late = LATER + timedelta(minutes=11, seconds=30)
+    assert history.observe(sample(2700, 270, 4600, 460), late) == sample(
+        1700, 170, 2600, 260
+    )
+    assert history.observe(
+        sample(3200, 320, 5400, 540), late + timedelta(minutes=5)
+    ) == sample(2200, 220, 3400, 340)
+
+
+def test_restored_history_counts_positive_deltas_after_long_gap() -> None:
+    history = EthernetHistory()
+    history.observe(sample(100, 10, 200, 20), START)
+    history.observe(sample(150, 15, 250, 25), LATER)
+    restored = EthernetHistory.restore(history.dump())
+    assert restored.observe(
+        sample(350, 35, 550, 55),
+        LATER + timedelta(hours=2),
+        continuous=False,
+    ) == sample(250, 25, 350, 35)
+
+
+def test_long_gap_does_not_infer_tx_bytes_rollover() -> None:
+    history = EthernetHistory()
+    history.observe(sample(MODULUS - 100, 10, 500, 20), START)
+    assert history.observe(
+        sample(50, 15, 550, 25), START + timedelta(minutes=11)
+    ) == sample(0, 5, 50, 5)
+    assert history.observe(
+        sample(100, 20, 600, 30), START + timedelta(minutes=16)
+    ) == sample(50, 10, 100, 10)
+
+
+def test_long_gap_with_unknown_decreases_counts_only_positive_deltas() -> None:
+    history = EthernetHistory()
+    history.observe(sample(1000, 100, 2000, 200), START)
+    assert history.observe(
+        sample(1200, 120, 10, 5), START + timedelta(hours=1)
+    ) == sample(200, 20, 0, 0)
+
+
+def test_long_gap_with_dated_boot_counts_only_since_boot() -> None:
+    history = EthernetHistory()
+    history.observe(sample(100, 10, 500, 20), START)
+    late = START + timedelta(hours=1)
+    assert history.observe_boot(START + timedelta(minutes=10), late)
+    # Some new values exceed the pre-boot sample, but the boot takes priority.
+    assert history.observe(sample(150, 15, 100, 2), late) == sample(150, 15, 100, 2)
+
+
+def test_long_gap_with_all_counters_decreasing_keeps_reset_heuristic() -> None:
+    history = EthernetHistory()
+    history.observe(sample(1000, 100, 2000, 200), START)
+    assert history.observe(
+        sample(20, 2, 30, 3), START + timedelta(hours=2), continuous=False
+    ) == sample(20, 2, 30, 3)
