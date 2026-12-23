@@ -493,12 +493,7 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._configuration_stale: set[str] = set()
         # Timeouts in a row per part (see _async_read_configuration_locked).
         self._configuration_timeouts: dict[str, int] = {}
-        # The FlexC session in which a part's read failed for a lost
-        # connection: a new session may read it again at once.
-        self._configuration_lost_generation: dict[str, int] = {}
-        # Reads lost in a row per part: only the first is read again at once
-        # in the next session (a reply that ends the session would else be
-        # asked again on every reconnect).
+        # Reads lost in a row per part: each waits twice as long as the last.
         self._configuration_lost_count: dict[str, int] = {}
         # Automatic clock setting: when it was last sent, and whether the
         # panel refused it (RESULT 65, not in the Command Profile).
@@ -702,14 +697,6 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         ):
             return False
         retry = self._configuration_retry.get(part)
-        lost_in = self._configuration_lost_generation.get(part)
-        if (
-            lost_in is not None
-            and lost_in != self.client.session_generation
-            and self._configuration_lost_count.get(part, 0) <= 1
-        ):
-            # Failed for a lost connection, and the panel is back.
-            retry = None
         if retry is not None and now < retry[0] and retry[1] in (None, stamp):
             return False
         if not read:
@@ -804,7 +791,6 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     CONFIGURATION_MAX_AGE,
                 )
                 self._configuration_retry[part] = (now + wait, None)
-                self._configuration_lost_generation.pop(part, None)
                 self._configuration_lost_count.pop(part, None)
                 self._mark_configuration_stale(part)
                 _LOGGER.warning(
@@ -832,7 +818,6 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 # Only a reply that arrived resets the timeout count.
                 if isinstance(err, FlexCCommandTimeout):
                     self._configuration_timeouts[part] = 1
-                self._configuration_lost_generation.pop(part, None)
                 self._configuration_lost_count.pop(part, None)
                 self._configuration_retry[part] = (
                     now + CONFIGURATION_RETRY_AFTER,
@@ -848,24 +833,30 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
             return
         except FlexCError as err:
-            # A lost connection says nothing about the reply's speed: the
-            # count is kept, and a new session may read again at once.
-            self._configuration_lost_generation[part] = self.client.session_generation
+            # A lost connection: never read again at once (also not in the
+            # next session), and longer after every loss in a row, up to a
+            # day, so a read that makes the panel drop the connection does
+            # not do it again and again. It says nothing about the reply's
+            # speed: the timeout count is kept.
             self._configuration_lost_count[part] = (
                 self._configuration_lost_count.get(part, 0) + 1
             )
-            self._configuration_retry[part] = (now + CONFIGURATION_RETRY_AFTER, None)
+            wait = min(
+                CONFIGURATION_RETRY_AFTER
+                * 2 ** (self._configuration_lost_count[part] - 1),
+                CONFIGURATION_MAX_AGE,
+            )
+            self._configuration_retry[part] = (now + wait, None)
             self._mark_configuration_stale(part)
             _LOGGER.info(
                 "Panel %s not read (%s); trying again in %d minutes",
                 description,
                 err,
-                CONFIGURATION_RETRY_AFTER // 60,
+                wait // 60,
             )
             return
         self._configuration_retry.pop(part, None)
         self._configuration_timeouts.pop(part, None)
-        self._configuration_lost_generation.pop(part, None)
         self._configuration_lost_count.pop(part, None)
         self._configuration_stale.discard(part)
         if part == "users":
@@ -899,7 +890,6 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
     def _clear_configuration(self, part: str) -> None:
         self._configuration_timeouts.pop(part, None)
-        self._configuration_lost_generation.pop(part, None)
         self._configuration_lost_count.pop(part, None)
         self._configuration_stale.discard(part)
         self._configuration_read_time.pop(part, None)

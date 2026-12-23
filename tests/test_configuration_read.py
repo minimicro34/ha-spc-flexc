@@ -263,7 +263,6 @@ def _coordinator(
     coordinator._configuration_read_time = {}
     coordinator._configuration_stale = set()
     coordinator._configuration_timeouts = {}
-    coordinator._configuration_lost_generation = {}
     coordinator._configuration_lost_count = {}
     coordinator.calendars_enabled = True
     coordinator.client.session_generation = 1
@@ -897,32 +896,28 @@ async def test_calendars_are_not_read_while_the_option_is_off() -> None:
 
 
 @pytest.mark.asyncio
-async def test_calendar_setup_with_the_option_off_adds_nothing_and_removes_old(
-    monkeypatch,
-) -> None:
+async def test_calendar_setup_with_the_option_off_adds_nothing() -> None:
     coordinator = _entity_coordinator()
     coordinator.calendars_enabled = False
     coordinator.data.calendars, _ = parse_calendar_config(CALENDAR_REPLY)
     entry = MagicMock()
-    entry.entry_id = "entry"
     entry.runtime_data = coordinator
-    old = [
-        MagicMock(domain="calendar", entity_id="calendar.old"),
-        MagicMock(domain="sensor", entity_id="sensor.keep"),
-    ]
-    registry = MagicMock()
-    monkeypatch.setattr(
-        "custom_components.spc_flexc.calendar.er.async_get", lambda hass: registry
-    )
-    monkeypatch.setattr(
-        "custom_components.spc_flexc.calendar.er.async_entries_for_config_entry",
-        lambda reg, entry_id: old,
-    )
     added: list = []
     await calendar_setup_entry(MagicMock(), entry, added.extend)
     assert added == []
-    registry.async_remove.assert_called_once_with("calendar.old")
     coordinator.async_add_listener.assert_not_called()
+
+
+def test_calendar_platform_set_up_only_with_the_option_on() -> None:
+    """Off: Home Assistant's calendar component (and its sidebar panel) is
+    not loaded because of this integration."""
+    from homeassistant.const import Platform
+
+    from custom_components.spc_flexc import _platforms
+
+    assert Platform.CALENDAR not in _platforms(MagicMock(calendars_enabled=False))
+    assert Platform.CALENDAR in _platforms(MagicMock(calendars_enabled=True))
+    assert Platform.SENSOR in _platforms(MagicMock(calendars_enabled=False))
 
 
 def test_configuration_attributes_stay_out_of_the_recorder() -> None:
@@ -1060,7 +1055,11 @@ async def test_nothing_sent_unless_a_command_can_go_out_at_once() -> None:
 
 
 @pytest.mark.asyncio
-async def test_lost_connection_read_again_in_the_next_session(monkeypatch) -> None:
+async def test_lost_connection_waits_longer_each_time_also_in_a_new_session(
+    monkeypatch,
+) -> None:
+    """No quick retry after a lost connection: a read that makes the panel
+    drop the connection must not do it again on every reconnect."""
     clock = [1000.0]
     monkeypatch.setattr(
         "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
@@ -1069,18 +1068,30 @@ async def test_lost_connection_read_again_in_the_next_session(monkeypatch) -> No
     coordinator._configuration_read_for["calendars"] = ("1", "1")
     coordinator._configuration_read_at["calendars"] = clock[0]
     coordinator.client.async_get_users = AsyncMock(
-        side_effect=[FlexCConnectionError("lost"), parse_users(USERS_REPLY)]
+        side_effect=[
+            FlexCConnectionError("lost"),
+            FlexCConnectionError("lost"),
+            parse_users(USERS_REPLY),
+        ]
     )
     await _read(coordinator)
-    # Same session: waits.
+    # A new session does not read again at once.
+    coordinator.client.session_generation = 2
     clock[0] += 60
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 1
-    # The panel is back in a new session: read at once.
-    coordinator.client.session_generation = 2
+    clock[0] += CONFIGURATION_RETRY_AFTER
     await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 2
+    # The second loss in a row waits twice as long.
+    clock[0] += CONFIGURATION_RETRY_AFTER + 1
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 2
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    await _read(coordinator)
+    assert coordinator.client.async_get_users.await_count == 3
     assert set(coordinator.state.users) == {1, 15}
+    assert "users" not in coordinator._configuration_lost_count
 
 
 def _updating_coordinator(**kwargs):
@@ -1213,30 +1224,6 @@ async def test_users_kept_when_the_sensor_is_added_again_in_time() -> None:
 
 
 @pytest.mark.asyncio
-async def test_repeated_lost_connections_wait(monkeypatch) -> None:
-    clock = [1000.0]
-    monkeypatch.setattr(
-        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
-    )
-    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
-    coordinator._configuration_read_for["calendars"] = ("1", "1")
-    coordinator._configuration_read_at["calendars"] = clock[0]
-    coordinator.client.async_get_users = AsyncMock(
-        side_effect=FlexCConnectionError("connection closed")
-    )
-    await _read(coordinator)
-    coordinator.client.session_generation = 2
-    await _read(coordinator)  # the first: again at once in the new session
-    assert coordinator.client.async_get_users.await_count == 2
-    coordinator.client.session_generation = 3
-    await _read(coordinator)  # the second in a row: waits
-    assert coordinator.client.async_get_users.await_count == 2
-    clock[0] += CONFIGURATION_RETRY_AFTER
-    await _read(coordinator)
-    assert coordinator.client.async_get_users.await_count == 3
-
-
-@pytest.mark.asyncio
 async def test_session_changed_after_the_whole_deadline_counts_as_a_timeout() -> None:
     from custom_components.spc_flexc.flexc.connection import COMMAND_TIMEOUT
 
@@ -1257,7 +1244,6 @@ async def test_session_changed_after_the_whole_deadline_counts_as_a_timeout() ->
     finally:
         loop.time = real_time
     assert coordinator._configuration_timeouts == {"users": 1}
-    assert "users" not in coordinator._configuration_lost_generation
 
 
 @pytest.mark.asyncio
@@ -1292,11 +1278,11 @@ async def test_lost_count_starts_again_after_another_failure(monkeypatch) -> Non
             parse_users(USERS_REPLY),
         ]
     )
-    await _read(coordinator)  # lost
-    coordinator.client.session_generation = 2
-    await _read(coordinator)  # at once: unreadable (not a loss)
+    await _read(coordinator)  # lost: waits 15 minutes
     clock[0] += CONFIGURATION_RETRY_AFTER
-    await _read(coordinator)  # lost again, but not in a row
-    coordinator.client.session_generation = 3
-    await _read(coordinator)  # so read again at once in the new session
+    await _read(coordinator)  # unreadable (not a loss): the count starts again
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    await _read(coordinator)  # lost, but not in a row: 15 minutes, not 30
+    clock[0] += CONFIGURATION_RETRY_AFTER
+    await _read(coordinator)
     assert coordinator.client.async_get_users.await_count == 4

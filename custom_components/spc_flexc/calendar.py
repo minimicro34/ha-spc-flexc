@@ -8,7 +8,6 @@ from typing import Any
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -167,17 +166,12 @@ async def async_setup_entry(
 ) -> None:
     """Add one calendar entity per panel calendar, also ones read later.
 
-    Only while the calendar option is on; with it off, calendar entities
-    left from when it was on are removed and the panel is not asked.
+    Set up only while the calendar option is on; with it off, calendar
+    entities left from when it was on are removed in ``__init__``.
     """
     coordinator: SpcFlexCCoordinator = entry.runtime_data
     if not coordinator.calendars_enabled:
-        registry = er.async_get(hass)
-        for registry_entry in er.async_entries_for_config_entry(
-            registry, entry.entry_id
-        ):
-            if registry_entry.domain == "calendar":
-                registry.async_remove(registry_entry.entity_id)
+        # Not set up while the option is off (see __init__._platforms).
         return
     known: set[int] = set()
 

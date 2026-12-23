@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import cast
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -22,6 +22,10 @@ from .services import async_setup_services
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# The platforms each config entry set up (the calendar platform depends on
+# an option), so unloading after an option change unloads the same ones.
+_LOADED_PLATFORMS: dict[str, tuple[Platform, ...]] = {}
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -67,10 +71,17 @@ async def async_setup_entry(
     # Apply alias changes after saving integration options.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
-    await hass.config_entries.async_forward_entry_setups(
-        entry,
-        PLATFORMS,
-    )
+    platforms = _platforms(coordinator)
+    _LOADED_PLATFORMS[entry.entry_id] = platforms
+    if Platform.CALENDAR not in platforms:
+        # Calendar entities left from when the option was on.
+        registry = er.async_get(hass)
+        for registry_entry in er.async_entries_for_config_entry(
+            registry, entry.entry_id
+        ):
+            if registry_entry.domain == "calendar":
+                registry.async_remove(registry_entry.entity_id)
+    await hass.config_entries.async_forward_entry_setups(entry, platforms)
 
     # Remove stale zone and area entities only after complete discovery.
     # Restrict cleanup to the exact unique IDs owned by this config entry;
@@ -184,14 +195,27 @@ async def async_unload_entry(
     """Unload SPC FlexC."""
     ok = await hass.config_entries.async_unload_platforms(
         entry,
-        PLATFORMS,
+        _LOADED_PLATFORMS.get(entry.entry_id, PLATFORMS),
     )
 
     if ok:
+        _LOADED_PLATFORMS.pop(entry.entry_id, None)
         await entry.runtime_data.async_shutdown()
         await entry.runtime_data.async_flush_door_history()
 
     return ok
+
+
+def _platforms(coordinator: object) -> tuple[Platform, ...]:
+    """The platforms to set up: the calendar platform only while the
+    calendar option is on, so Home Assistant's calendar component (and its
+    sidebar panel) is not loaded for installations that do not use it."""
+    calendars = bool(getattr(coordinator, "calendars_enabled", False))
+    return tuple(
+        platform
+        for platform in PLATFORMS
+        if platform != Platform.CALENDAR or calendars is True
+    )
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
