@@ -55,6 +55,7 @@
       "xbus_tamper_fault": {
         "name": "Sabotage"
       },
+      "xbus_tamper_inhibited": {"name": "Sabotage spärrat"},
       "xbus_tamper_isolated": {
         "name": "Sabotage isolerat"
       },
@@ -70,6 +71,12 @@
       }
     },
     "sensor": {
+      "ethernet_tx_packets_total": {"name": "Ethernet skickade paket – Uppskattad total"},
+      "ethernet_tx_bytes_total": {"name": "Ethernet skickad data – Uppskattad total"},
+      "ethernet_rx_packets_total": {"name": "Ethernet mottagna paket – Uppskattad total"},
+      "ethernet_rx_bytes_total": {"name": "Ethernet mottagen data – Uppskattad total"},
+      "last_observed_boot": {"name": "Senast observerade start"},
+      "observed_boot_age": {"name": "Tid sedan observerad start"},
       "xbus_aux_voltage": {
         "name": "AUX-utgång, spänning"
       },
@@ -186,7 +193,8 @@
     "switch": {
       "inhibition": {
         "name": "Spärra {zone_name}"
-      }
+      },
+      "isolation": {"name": "Isolera {zone_name}"}
     }
   },
   "exceptions": {

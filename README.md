@@ -45,7 +45,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Reconfiguration](#reconfiguration)
 - [Available entities](#available-entities)
   - [Doors](#doors)
-  - [Ethernet traffic counters](#ethernet-traffic-counters-optional)
+  - [Ethernet traffic counters](#ethernet-traffic-counters)
   - [Users, user profiles and calendars](#users-user-profiles-and-calendars-read-only)
   - [Wireless (RF) diagnostics](#wireless-rf-diagnostics)
   - [Recent FlexC events](#flexc-event-id-diagnostics-optional)
@@ -134,7 +134,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 ### Diagnostics and journals
 
 - Panel clock offset, administrator-confirmed manual synchronization and optional automatic correction
-- Four optional Ethernet traffic counters for received/sent packets and bytes, with localized units in the card
+- Four raw Ethernet traffic counters and four separate estimated cumulative traffic sensors, with localized units in the card; last observed boot and elapsed-time diagnostics (enabled by default for new installs)
 - Wireless (RF) diagnostics and observed wireless events, where exposed by the panel
 - Optional read-only panel users, user profiles and calendars, with calendars as Home Assistant calendar entities
 - Recent FlexC event history with descriptions from the shared 608-event catalogue
@@ -185,7 +185,7 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Per-zone intrusion attributes | ✅ |
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
-| Ethernet traffic counters | ✅ When supported by the panel; optional |
+| Ethernet traffic counters | ✅ When supported by the panel; enabled by default |
 | Users, user profiles and calendars | ✅ Read-only, where permitted; optional, off by default |
 | Wireless (RF) diagnostics | ✅ Where reported by the panel |
 | Door contact, exit button and last access | ✅ Where supported and configured |
@@ -352,15 +352,19 @@ Availability is hardware- and firmware-dependent.
 
 The **Panel status diagnostics** sensor exposes the timestamp of the latest successful `CMD_STATUS_PANEL` snapshot, with `system_alerts` and `ethernet` attributes. The bundled card shows these in a collapsible System section. Active conditions, latched alerts, inhibition and isolation are separate flags; a clear bit is not proof that the corresponding hardware is installed. This snapshot is distinct from real-time event-driven fault entities. Missing or failed reads leave the snapshot unknown without clearing existing fault entities. Ethernet values are reported configuration, not a connectivity test. No additional polling command or configuration write is introduced.
 
-### Ethernet traffic counters (optional)
+### Ethernet traffic counters
 
-Four diagnostic sensors, disabled by default, show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one of them is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
+Four diagnostic sensors show the panel's Ethernet traffic counters from `GET_ETHERNET_STATUS`: packets and bytes sent and received. They are read with the panel update, at most every 5 minutes, and only while at least one raw or cumulative Ethernet counter sensor is enabled. The read follows `CMD_STATUS_PANEL` when the panel answered it, also with an unsupported or unreadable reply; after a transport failure there the read is skipped and the counters become unavailable.
 
-The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. Their width is not confirmed yet (byte counts above 2^31 have been seen). If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
+The counters start again from 0 when the panel restarts, which `total_increasing` treats as a reset. A 32-bit rollover of transmitted bytes was reported on SPC4300 firmware 3.14.1; the width of the other counters remains unconfirmed. If a counter wraps, Home Assistant also treats it as a reset: the traffic between the last read before the wrap and the wrap itself is not counted in the long-term statistics.
+
+Four additional estimated cumulative sensors count traffic observed after the initial complete sample, starting at zero. They preserve their totals across Home Assistant restarts. A plausible isolated 32-bit TX bytes rollover is accounted for only during continuous observation; simultaneous decreases of all four counters or a dated observed boot event are treated as a reset. Unknown decreases and long gaps may lose increments rather than inventing traffic. These estimates are not exact lifetime totals. The original entities and Recorder statistics are unchanged.
+
+Two boot diagnostics show the last dated FlexC system boot event actually observed and the elapsed time since it. Neither is a native uptime counter; a missed event may leave the last observed date stale. There is no automatic panel journal read or new network command. All ten Ethernet and boot diagnostic entities are enabled by default for new registry entries. Existing enabled or disabled registry choices are preserved; users can disable any diagnostic entity. A new installation therefore performs the existing read-only Ethernet polling by default when supported, without increasing its frequency or adding a command.
 
 The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
 
-The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab. Enable the desired Ethernet diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
+The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab, with independent availability indicators for raw and cumulative counters (four each). The two observed boot diagnostics appear beside the panel clock, outside the Ethernet section. The card formats the elapsed time in localized seconds, minutes, hours or days (up to two adjacent units, for example 5 min 59 s); the sensor retains its native seconds unit for statistics and automations. Manage the desired diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
 
 ### Users, user profiles and calendars (read-only)
 
@@ -432,10 +436,10 @@ The integration and bundled card versions are documented in the
 [CHANGELOG.md](CHANGELOG.md).
 
 The integration serves the bundled card at
-`/spc_flexc/ha-spc-flexc-card.js?v=<version>` and automatically registers it as a
+`/spc_flexc/ha-spc-flexc-card.js?v=<version>&revision=<content-hash>` and automatically registers it as a
 Lovelace JavaScript module when resources are managed in storage mode.
 The `<version>` parameter corresponds to the installed bundled card version
-and is managed automatically for cache busting in storage mode.
+and the revision identifies the bundled script content, including beta rebuilds with the same card version. Both are managed automatically for cache busting in storage mode. YAML-mode resources can use the current URL printed in the Home Assistant log.
 The card supports alarm control, areas, detectors, doors, Mapping Gates,
 X-BUS and system diagnostics. The bundled card preserves the physical detector
 icon and displays separate tamper/trouble labels and counts in detector groups
@@ -444,7 +448,7 @@ when the optional **Last FlexC event ID** sensor is enabled. The collapsible eve
 are not persistent alarm states. Use the custom card type
 `custom:spc-flexc-card` in your dashboard.
 
-The **Doors** tab exposes the available door commands and door contact, exit button and last observed access. The **System** tab also provides collapsible Ethernet counters, wireless diagnostics, recent events, and the panel clock with its signed offset and manual synchronization control. The administrator-only **Logs** tab reads the panel's own journals on demand; see [Panel logs](#panel-logs) for permissions and limitations. The recent-event diagnostic is separate from those journals.
+The **Doors** tab exposes the available door commands and door contact, exit button and last observed access. The **System** tab also provides collapsible raw and estimated cumulative Ethernet counters, last observed boot and elapsed-time diagnostics, wireless diagnostics, recent events, and the panel clock with its signed offset and manual synchronization control. The administrator-only **Logs** tab reads the panel's own journals on demand; see [Panel logs](#panel-logs) for permissions and limitations. The recent-event diagnostic is separate from those journals.
 
 ### Screenshots
 
@@ -472,7 +476,7 @@ The **Doors** tab exposes the available door commands and door contact, exit but
 
 1. Update the SPC FlexC integration and restart Home Assistant.
 2. In **Settings → Dashboards → Resources**, verify that the bundled
-   `/spc_flexc/ha-spc-flexc-card.js?v=<version>` resource is registered, with `<version>` matching the installed bundled card.
+   `/spc_flexc/ha-spc-flexc-card.js?v=<version>&revision=<content-hash>` resource is registered, with `<version>` matching the installed bundled card.
    If a single legacy HACS resource exists, the integration migrates its
    resource URL automatically.
 3. Uninstall the old **SPC FlexC Card** Dashboard repository from HACS.

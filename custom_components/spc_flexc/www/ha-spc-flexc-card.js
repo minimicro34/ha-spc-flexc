@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.1";
 
 // One in-flight clock action per panel in this loaded dashboard page.
 const spcClockBusy = new Set();
@@ -1751,6 +1751,7 @@ class SpcFlexCCard extends HTMLElement {
       pirSection,
       this._renderPanelStatus(),
       this._renderPanelClock(),
+      this._renderPanelBoot(),
       this._renderEthernetCounters(),
       wirelessSection,
       identitySection,
@@ -2372,31 +2373,95 @@ class SpcFlexCCard extends HTMLElement {
       panelIds.has(entityId) && entityId.startsWith("sensor.")
     ) : [];
     const keys = ["tx_packets", "tx_bytes", "rx_packets", "rx_bytes"];
-    let available = 0;
     let missing = 0;
-    const rows = keys.map((key) => {
-      const match = scoped.find(({ registryEntry }) =>
-        String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}`)
-      );
-      const value = this._formatEthernetCounter(key, match?.stateObj);
-      if (value !== null) available++;
-      if (!match) missing++;
-      const label = this._t(`network.${key}`);
-      return this._technicalLine(
-        label,
-        value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
-        value === null ? "muted" : ""
-      );
-    }).join("");
+    const renderCounters = (suffix) => {
+      let available = 0;
+      const rows = keys.map((key) => {
+        const match = scoped.find(({ registryEntry }) =>
+          String(registryEntry?.unique_id || "").endsWith(`_ethernet_${key}${suffix}`)
+        );
+        const value = this._formatEthernetCounter(key, match?.stateObj);
+        if (value !== null) available++;
+        if (!match) missing++;
+        return this._technicalLine(
+          this._t(`network.${key}`),
+          value ?? this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing"),
+          value === null ? "muted" : ""
+        );
+      }).join("");
+      return { rows, available };
+    };
+    const raw = renderCounters("");
+    const total = renderCounters("_total");
+    const count = (key, group) => this._t(panelIds ? key : "system.state_unknown", { count: group.available });
 
     return `<div class="technical-section" data-technical-section="ethernet-counters">
       <div class="technical-section-title">${this._t("network.title")}</div>
       <details class="system-detail-card" data-system-detail-key="ethernet-counters">
-        <summary>${this._t(panelIds ? "network.available_count" : "system.state_unknown", { count: available })}</summary>
+        <summary>${panelIds ? `${count("network.raw_count", raw)} · ${count("network.total_count", total)}` : this._t("system.state_unknown")}</summary>
         <div class="system-detail-body">
-          ${rows}
+          ${raw.rows}
+          <div class="technical-section-title">${this._t("network.total_title")}</div>
+          ${total.rows}
+          <div class="muted">${this._t("network.total_note")}</div>
           ${panelIds && missing ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
           <div class="muted">${this._t("network.note")}</div>
+        </div>
+      </details>
+    </div>`;
+  }
+
+  _formatObservedBootAge(stateObj) {
+    if (!stateObj) return null;
+    const state = String(stateObj.state ?? "").trim();
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(state)) return null;
+
+    // The sensor's native unit is seconds, but HA can expose a converted
+    // duration unit. Never treat an unknown unit as seconds.
+    const scales = { "μs": 0.000001, ms: 0.001, s: 1, min: 60, h: 3600, d: 86400, w: 604800 };
+    const unit = String(stateObj.attributes?.unit_of_measurement ?? "").trim();
+    if (!Object.hasOwn(scales, unit)) return null;
+    let seconds = Math.floor(Number(state) * scales[unit]);
+    if (!Number.isSafeInteger(seconds) || seconds < 0) return null;
+
+    // Show at most two adjacent units, truncating lower units rather than
+    // rounding up to a time not yet observed.
+    const units = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+    const start = units.findIndex(([, size]) => seconds >= size);
+    const index = start < 0 ? units.length - 1 : start;
+    const number = new Intl.NumberFormat(spcFlexCLanguage(this._hass));
+    const parts = [];
+    for (const [label, size] of units.slice(index, index + 2)) {
+      const count = Math.floor(seconds / size);
+      seconds %= size;
+      if (count || !parts.length) {
+        parts.push(`${number.format(count)} ${this._t("network.duration." + label)}`);
+      }
+    }
+    return parts.join(" ");
+  }
+
+  _renderPanelBoot() {
+    const panelIds = this._panelEntityIds();
+    const scoped = panelIds ? this._scopedStates(true).filter(({ entityId }) =>
+      panelIds.has(entityId) && entityId.startsWith("sensor.")
+    ) : [];
+    const find = (key) => scoped.find(({ registryEntry }) =>
+      String(registryEntry?.unique_id || "").endsWith(`_${key}`)
+    );
+    const boot = find("last_observed_boot");
+    const age = find("observed_boot_age");
+    const missingValue = (match) => this._t(match || !panelIds ? "system.state_unknown" : "system.entity_missing");
+    const bootValue = this._formatDateTime(boot?.stateObj.state);
+    const ageValue = this._formatObservedBootAge(age?.stateObj);
+    return `<div class="technical-section" data-technical-section="panel-boot">
+      <div class="technical-section-title">${this._t("network.last_boot")}</div>
+      <details class="system-detail-card" data-system-detail-key="panel-boot">
+        <summary>${this._escapeHtml(bootValue ?? missingValue(boot))}</summary>
+        <div class="system-detail-body">
+          ${this._technicalLine(this._t("network.boot_age"), ageValue ?? missingValue(age), ageValue === null ? "muted" : "")}
+          <div class="muted">${this._t("network.boot_note")}</div>
+          ${panelIds && (!boot || !age) ? `<div class="muted">${this._t("network.enable_hint")}</div>` : ""}
         </div>
       </details>
     </div>`;
@@ -5024,13 +5089,23 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "Eio",
     "network.unit.ZiB": "Zio",
     "network.unit.YiB": "Yio",
+    "network.total_title": "Trafic cumulé estimé",
+    "network.total_note": "Depuis le début du suivi ; le trafic manquant peut ne pas être récupérable.",
+    "network.last_boot": "Dernier démarrage observé",
+    "network.boot_age": "Temps depuis le démarrage observé",
+    "network.duration.day": "j",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
+    "network.boot_note": "Le démarrage provient d’un événement observé, pas d’un compteur de disponibilité natif.",
     "network.title": "Réseau Ethernet",
     "network.tx_packets": "Paquets Ethernet envoyés",
     "network.tx_bytes": "Données Ethernet envoyées",
     "network.rx_packets": "Paquets Ethernet reçus",
     "network.rx_bytes": "Données Ethernet reçues",
-    "network.available_count": "{count}/4 compteurs disponibles",
-    "network.enable_hint": "Activez les capteurs Ethernet souhaités dans Paramètres → Appareils et services → SPC FlexC → Entités, puis rechargez l’intégration ou le tableau de bord si nécessaire.",
+    "network.raw_count": "{count}/4 compteurs bruts",
+    "network.total_count": "{count}/4 compteurs cumulés",
+    "network.enable_hint": "Activez les capteurs de diagnostic souhaités dans Paramètres → Appareils et services → SPC FlexC → Entités, puis rechargez l’intégration ou le tableau de bord si nécessaire.",
     "network.note": "Lecture environ toutes les 5 minutes si au moins un compteur est activé. Aucun compteur d’erreurs ou de pertes de paquets n’est fourni.",
     "door.contact": "Position de la porte",
     "door.contact.on": "Ouverte",
@@ -5326,13 +5401,23 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Estimated cumulative traffic",
+    "network.total_note": "Since observation began; missing traffic may not be recoverable.",
+    "network.last_boot": "Last observed boot",
+    "network.boot_age": "Time since observed boot",
+    "network.duration.day": "d",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
+    "network.boot_note": "Boot time is from an observed event, not a native uptime counter.",
     "network.title": "Ethernet network",
     "network.tx_packets": "Ethernet packets sent",
     "network.tx_bytes": "Ethernet data sent",
     "network.rx_packets": "Ethernet packets received",
     "network.rx_bytes": "Ethernet data received",
-    "network.available_count": "{count}/4 counters available",
-    "network.enable_hint": "Enable the desired Ethernet sensors under Settings → Devices & services → SPC FlexC → Entities, then reload the integration or dashboard if needed.",
+    "network.raw_count": "{count}/4 raw counters",
+    "network.total_count": "{count}/4 cumulative counters",
+    "network.enable_hint": "Enable the desired diagnostic sensors under Settings → Devices & services → SPC FlexC → Entities, then reload the integration or dashboard if needed.",
     "network.note": "Read approximately every 5 minutes if at least one counter is enabled. No error or packet loss counters are reported.",
     "door.contact": "Door position",
     "door.contact.on": "Open",
@@ -5628,13 +5713,23 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Traffico cumulativo stimato",
+    "network.total_note": "Dall’inizio del monitoraggio; il traffico mancante potrebbe non essere recuperabile.",
+    "network.last_boot": "Ultimo avvio osservato",
+    "network.boot_age": "Tempo dall’ultimo avvio osservato",
+    "network.duration.day": "g",
+    "network.duration.hour": "h",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
+    "network.boot_note": "L’avvio deriva da un evento osservato, non da un contatore di uptime nativo.",
     "network.title": "Rete Ethernet",
     "network.tx_packets": "Pacchetti Ethernet inviati",
     "network.tx_bytes": "Dati Ethernet inviati",
     "network.rx_packets": "Pacchetti Ethernet ricevuti",
     "network.rx_bytes": "Dati Ethernet ricevuti",
-    "network.available_count": "{count}/4 contatori disponibili",
-    "network.enable_hint": "Abilita i sensori Ethernet desiderati in Impostazioni → Dispositivi e servizi → SPC FlexC → Entità, quindi ricarica l’integrazione o la dashboard se necessario.",
+    "network.raw_count": "{count}/4 contatori grezzi",
+    "network.total_count": "{count}/4 contatori cumulativi",
+    "network.enable_hint": "Abilita i sensori diagnostici desiderati in Impostazioni → Dispositivi e servizi → SPC FlexC → Entità, quindi ricarica l’integrazione o la dashboard se necessario.",
     "network.note": "Lettura ogni 5 minuti circa se almeno un contatore è abilitato. Non sono disponibili contatori di errori o pacchetti persi.",
     "door.contact": "Posizione porta",
     "door.contact.on": "Aperta",
@@ -5930,13 +6025,23 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "network.unit.EiB": "EiB",
     "network.unit.ZiB": "ZiB",
     "network.unit.YiB": "YiB",
+    "network.total_title": "Uppskattad ackumulerad trafik",
+    "network.total_note": "Sedan övervakningen började; saknad trafik kanske inte kan återställas.",
+    "network.last_boot": "Senast observerade start",
+    "network.boot_age": "Tid sedan observerad start",
+    "network.duration.day": "d",
+    "network.duration.hour": "tim",
+    "network.duration.minute": "min",
+    "network.duration.second": "s",
+    "network.boot_note": "Starttiden kommer från en observerad händelse, inte en inbyggd drifttidsräknare.",
     "network.title": "Ethernet-nätverk",
     "network.tx_packets": "Ethernet skickade paket",
     "network.tx_bytes": "Ethernet skickad data",
     "network.rx_packets": "Ethernet mottagna paket",
     "network.rx_bytes": "Ethernet mottagen data",
-    "network.available_count": "{count}/4 räknare tillgängliga",
-    "network.enable_hint": "Aktivera önskade Ethernet-sensorer under Inställningar → Enheter och tjänster → SPC FlexC → Entiteter och ladda om integrationen eller instrumentpanelen vid behov.",
+    "network.raw_count": "{count}/4 råa räknare",
+    "network.total_count": "{count}/4 ackumulerade räknare",
+    "network.enable_hint": "Aktivera önskade diagnostiksensorer under Inställningar → Enheter och tjänster → SPC FlexC → Entiteter och ladda om integrationen eller instrumentpanelen vid behov.",
     "network.note": "Avläsning ungefär var femte minut om minst en räknare är aktiverad. Inga räknare för fel eller paketförlust rapporteras.",
     "door.contact": "Dörrläge",
     "door.contact.on": "Öppen",
@@ -6215,13 +6320,23 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "clock.failed": "Synchronisierung nicht bestätigt: {error}. Die Karte hat den Befehl nicht wiederholt.",
     "network.unit.packet.one": "Paket",
     "network.unit.packet.other": "Pakete",
+    "network.total_title": "Geschätzter kumulierter Verkehr",
+    "network.total_note": "Seit Beginn der Überwachung; fehlender Verkehr kann möglicherweise nicht rekonstruiert werden.",
+    "network.last_boot": "Letzter beobachteter Start",
+    "network.boot_age": "Zeit seit beobachtetem Start",
+    "network.duration.day": "T",
+    "network.duration.hour": "Std.",
+    "network.duration.minute": "Min.",
+    "network.duration.second": "Sek.",
+    "network.boot_note": "Die Startzeit stammt aus einem beobachteten Ereignis, nicht aus einem nativen Laufzeitzähler.",
     "network.title": "Ethernet-Netzwerk",
     "network.tx_packets": "Gesendete Ethernet-Pakete",
     "network.tx_bytes": "Gesendete Ethernet-Daten",
     "network.rx_packets": "Empfangene Ethernet-Pakete",
     "network.rx_bytes": "Empfangene Ethernet-Daten",
-    "network.available_count": "{count}/4 Zähler verfügbar",
-    "network.enable_hint": "Aktivieren Sie die gewünschten Ethernet-Sensoren unter Einstellungen → Geräte & Dienste → SPC FlexC → Entitäten und laden Sie bei Bedarf die Integration oder das Dashboard neu.",
+    "network.raw_count": "{count}/4 Rohzähler",
+    "network.total_count": "{count}/4 kumulierte Zähler",
+    "network.enable_hint": "Aktivieren Sie die gewünschten Diagnosesensoren unter Einstellungen → Geräte & Dienste → SPC FlexC → Entitäten und laden Sie bei Bedarf die Integration oder das Dashboard neu.",
     "network.note": "Auslesen etwa alle 5 Minuten, wenn mindestens ein Zähler aktiviert ist. Es werden keine Fehler- oder Paketverlustzähler gemeldet.",
     "network.unit.B": "B",
     "network.unit.kB": "kB",

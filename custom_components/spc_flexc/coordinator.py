@@ -46,6 +46,7 @@ from .const import (
     ZONE_POLL_INTERVAL,
     ZONE_POLL_PHASE,
 )
+from .ethernet_history import EthernetHistory
 from .flexc.connection import (
     COMMAND_TIMEOUT,
     FlexCClient,
@@ -461,6 +462,12 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._fault_event_revisions: dict[str, int] = {}
         # Enabled Ethernet counter sensors; the counters are read only while
         # there is at least one.
+        self._ethernet_history = EthernetHistory()
+        self._ethernet_history_generation: int | None = None
+        self._ethernet_history_changed = False
+        self._ethernet_history_store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.ethernet_history.{entry.entry_id}"
+        )
         self._ethernet_counter_listeners = 0
         self._ethernet_counters_read_at: float | None = None
         # FlexC session in which GET_ETHERNET_STATUS answered "not available".
@@ -519,6 +526,24 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self.state.faults.panel_tamper = saved["panel_tamper"]
             _LOGGER.debug("Restored last known panel tamper state")
 
+    async def async_restore_ethernet_history(self) -> None:
+        """Restore optional diagnostic history without blocking setup on failure."""
+        try:
+            self._ethernet_history = EthernetHistory.restore(
+                await self._ethernet_history_store.async_load()
+            )
+        except Exception:
+            _LOGGER.exception("Could not restore Ethernet diagnostic history")
+
+    def _save_ethernet_history(self) -> None:
+        self._ethernet_history_changed = True
+        try:
+            self._ethernet_history_store.async_delay_save(
+                self._ethernet_history.dump, 1
+            )
+        except (HomeAssistantError, OSError, TypeError, ValueError):
+            _LOGGER.warning("Could not schedule Ethernet diagnostic history save")
+
     def register_ethernet_counter_listener(self) -> Callable[[], None]:
         """Ask for the Ethernet counters; call the returned function to stop."""
         self._ethernet_counter_listeners += 1
@@ -529,6 +554,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             self._ethernet_counter_listeners -= 1
             if self._ethernet_counter_listeners == 0:
                 self.state.ethernet_counters = {}
+                self.state.ethernet_totals = {}
+                self._ethernet_history_generation = None
 
         return _unregister
 
@@ -571,6 +598,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             )
         except FlexMLError as err:
             self.state.ethernet_counters = {}
+            self.state.ethernet_totals = {}
+            self._ethernet_history_generation = None
             if is_status_panel_unsupported(err):
                 # The read may have reconnected: the session that answered.
                 self._ethernet_unsupported_generation = self.client.session_generation
@@ -584,11 +613,25 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             return True
         except FlexCError as err:
             self.state.ethernet_counters = {}
+            self.state.ethernet_totals = {}
+            self._ethernet_history_generation = None
             _LOGGER.debug("Skipping GET_ETHERNET_STATUS in this update: %s", err)
             return False
         if self._ethernet_counter_listeners <= 0:
             return True
         self.state.ethernet_counters = counters
+        self.state.ethernet_totals = self._ethernet_history.observe(
+            counters,
+            datetime.now(UTC),
+            continuous=(
+                self._ethernet_history_generation == self.client.session_generation
+            ),
+        )
+        if self.state.ethernet_totals:
+            self._ethernet_history_generation = self.client.session_generation
+            self._save_ethernet_history()
+        else:
+            self._ethernet_history_generation = None
         return True
 
     def register_configuration_listener(self, part: str) -> Callable[[], None]:
@@ -1545,6 +1588,8 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     # No usable transport: do not keep showing old counters,
                     # and read them again as soon as the panel answers.
                     self.state.ethernet_counters = {}
+                    self.state.ethernet_totals = {}
+                    self._ethernet_history_generation = None
                     self._ethernet_counters_read_at = None
 
             if self._discovery_requested and not self._discovery_complete:
@@ -2157,6 +2202,13 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
             with suppress(asyncio.CancelledError):
                 await discovery_task
         await self.client.async_close()
+        if self._ethernet_history_changed:
+            try:
+                await self._ethernet_history_store.async_save(
+                    self._ethernet_history.dump()
+                )
+            except (HomeAssistantError, OSError, TypeError, ValueError):
+                _LOGGER.warning("Could not save Ethernet diagnostic history")
 
     @staticmethod
     def _reconcile_area_intrusion(area: AreaState, previous: AreaState | None) -> None:
@@ -2177,6 +2229,14 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 return None
 
         event_id = _number("EV_ID")
+        if event_id == 7000:
+            boot = _spc_datetime(
+                event.get("TIMESTAMP"), dt_util.get_default_time_zone()
+            )
+            if boot is not None and self._ethernet_history.observe_boot(
+                boot.astimezone(UTC), datetime.now(UTC)
+            ):
+                self._save_ethernet_history()
         area_id = _number("AREA_ID")
         zone_id = _number("ZONE_ID")
         if event_id is not None:
