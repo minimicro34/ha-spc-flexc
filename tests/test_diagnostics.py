@@ -36,6 +36,10 @@ async def test_config_entry_diagnostics_exposes_runtime_state() -> None:
         "doors": 1,
         "ats": 0,
         "xbus_devices": 1,
+        "users": 0,
+        "user_profiles": 0,
+        "calendars": 0,
+        "calendar_exceptions": 0,
     }
     assert "panel" not in result
     assert "areas" not in result

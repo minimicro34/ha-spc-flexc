@@ -4,6 +4,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .flexc.calendars import SpcCalendar, SpcCalendarException
+from .flexc.profiles import SpcUserProfile
+from .flexc.users import SpcUser
+
 
 @dataclass
 class AreaState:
@@ -374,3 +378,10 @@ class SpcState:
     # ENETNODE.ID is not globally unique on observed multi-branch panels.
     # The hardware serial number (SN) is therefore used as the inventory key.
     xbus_devices: dict[str, XBusDeviceState] = field(default_factory=dict)
+    # Read-only panel configuration, read again when the panel's
+    # configuration change times (TIME_USERS, TIME_SYSCFG) move. Users are
+    # read only while the users sensor is enabled.
+    users: dict[int, SpcUser] = field(default_factory=dict)
+    user_profiles: dict[int, SpcUserProfile] = field(default_factory=dict)
+    calendars: dict[int, SpcCalendar] = field(default_factory=dict)
+    calendar_exceptions: dict[int, SpcCalendarException] = field(default_factory=dict)

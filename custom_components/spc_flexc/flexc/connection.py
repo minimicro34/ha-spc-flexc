@@ -24,6 +24,12 @@ from ..const import (
     CONF_PORT,
     DEFAULT_PORT,
 )
+from .calendars import (
+    SpcCalendar,
+    SpcCalendarException,
+    build_calendar_config_command,
+    parse_calendar_config,
+)
 from .events import parse_event_payload
 from .flexml import (
     build_alert_status_command,
@@ -48,6 +54,12 @@ from .panel_status import (
     parse_ethernet_counters,
     parse_status_panel,
 )
+from .profiles import (
+    SpcUserProfile,
+    build_all_user_profiles_command,
+    parse_user_profiles,
+)
+from .users import SpcUser, build_all_users_command, parse_users
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1151,10 +1163,12 @@ class FlexCClient:
                 return xml_part
 
         _LOGGER.warning("FlexC DATA without FLEXML_REPLY")
+        # Sizes only: the buffer can be a reply that holds encoded PINs,
+        # card numbers or web passwords (GET_USER_CONFIG).
         _LOGGER.debug(
-            "FlexC DATA without FLEXML_REPLY details: xml_parts=%r raw=%s",
-            xml_parts,
-            application.hex(" "),
+            "FlexC DATA without FLEXML_REPLY details: %d XML parts, %d bytes",
+            len(xml_parts),
+            len(application),
         )
 
         raise FlexCProtocolError("FlexC DATA reply contained no FLEXML_REPLY")
@@ -1447,6 +1461,12 @@ class FlexCClient:
         return parse_alert_status(response)
 
     @property
+    def command_ready(self) -> bool:
+        """Whether a command can go out now, without waiting to reconnect or
+        for a fresh POLL context."""
+        return bool(self.connected and self._command_context is not None)
+
+    @property
     def session_generation(self) -> int:
         """Number of the current SPC TCP session; it changes on every reconnect."""
         return self._session_generation
@@ -1468,6 +1488,36 @@ class FlexCClient:
         )
         response = await self.async_send_flexml(command)
         return parse_ethernet_counters(response)
+
+    async def async_get_users(self) -> dict[int, SpcUser]:
+        """Read every panel user without PINs, card numbers or web passwords."""
+        command = build_all_users_command(
+            self.command_username,
+            self.command_password,
+        )
+        response = await self.async_send_flexml(command)
+        # The raw reply holds encoded PINs and card numbers: parse and drop it.
+        return parse_users(response)
+
+    async def async_get_user_profiles(self) -> dict[int, SpcUserProfile]:
+        """Read every user profile (read-only)."""
+        command = build_all_user_profiles_command(
+            self.command_username,
+            self.command_password,
+        )
+        response = await self.async_send_flexml(command)
+        return parse_user_profiles(response)
+
+    async def async_get_calendars(
+        self,
+    ) -> tuple[dict[int, SpcCalendar], dict[int, SpcCalendarException]]:
+        """Read every calendar and exception day (read-only)."""
+        command = build_calendar_config_command(
+            self.command_username,
+            self.command_password,
+        )
+        response = await self.async_send_flexml(command)
+        return parse_calendar_config(response)
 
     async def async_get_area_status(
         self,

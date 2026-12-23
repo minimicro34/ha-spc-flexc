@@ -9,6 +9,7 @@ PLATFORMS = (
     Platform.ALARM_CONTROL_PANEL,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CALENDAR,
     Platform.SENSOR,
     Platform.SWITCH,
 )
@@ -35,6 +36,11 @@ DEFAULT_CLOCK_SYNC = False
 CLOCK_SYNC_LIMIT = 3
 CLOCK_SYNC_INTERVAL = 3600.0
 
+# Panel calendars as calendar entities: off unless the option is saved on,
+# so an upgrade sends no new reads until the user turns them on.
+CONF_CALENDARS = "read_calendars"
+DEFAULT_CALENDARS = False
+
 # Live polling
 ZONE_POLL_INTERVAL = 1.0
 ZONE_POLL_PHASE = 0.0
@@ -57,6 +63,14 @@ XBUS_POLL_PHASE = 5.0
 # them, rather than one update (a minute) later.
 ETHERNET_COUNTER_INTERVAL = 300.0
 ETHERNET_COUNTER_MARGIN = 5.0
+# Users, user profiles and calendars: after an unreadable or refused reply
+# wait this long before reading that part again.
+CONFIGURATION_RETRY_AFTER = 900
+# Read in this order, at most one per panel update.
+CONFIGURATION_PARTS = ("users", "user_profiles", "calendars")
+# Read each part at least this often, in case a change moved neither
+# TIME_USERS nor TIME_SYSCFG; also the wait after a transport failure.
+CONFIGURATION_MAX_AGE = 86400
 
 # Validated on a real X-BUS keypad with an active tamper fault.
 # Bit 0x0002 identifies the physical tamper input and its inhibit/isolate state.

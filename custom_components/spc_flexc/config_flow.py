@@ -11,6 +11,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_CALENDARS,
     CONF_CLOCK_SYNC,
     CONF_COMMAND_PASSWORD,
     CONF_COMMAND_USERNAME,
@@ -18,6 +19,7 @@ from .const import (
     CONF_KEY,
     CONF_PORT,
     CONF_USER_ALIASES,
+    DEFAULT_CALENDARS,
     DEFAULT_CLOCK_SYNC,
     DEFAULT_PORT,
     DOMAIN,
@@ -191,29 +193,34 @@ class SpcFlexCConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class SpcFlexCOptionsFlow(config_entries.OptionsFlow):
-    """User display names and panel clock; never change SPC credentials."""
+    """User display names, panel clock and calendars; never SPC credentials."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Configure aliases (one USER_ID=Display name per line) and the clock."""
+        """Configure aliases (one USER_ID=Display name per line), clock, calendars."""
         if user_input is not None:
             from .user_names import parse_user_aliases
 
             clock_sync = bool(user_input.get(CONF_CLOCK_SYNC, DEFAULT_CLOCK_SYNC))
+            calendars = bool(user_input.get(CONF_CALENDARS, DEFAULT_CALENDARS))
             try:
                 aliases = parse_user_aliases(user_input.get(CONF_USER_ALIASES, ""))
             except ValueError:
                 return self.async_show_form(
                     step_id="init",
                     data_schema=self._schema(  # type: ignore[arg-type]
-                        user_input.get(CONF_USER_ALIASES, ""), clock_sync
+                        user_input.get(CONF_USER_ALIASES, ""), clock_sync, calendars
                     ),
                     errors={"base": "invalid_aliases"},
                 )
             return self.async_create_entry(
                 title="",
-                data={CONF_USER_ALIASES: aliases, CONF_CLOCK_SYNC: clock_sync},
+                data={
+                    CONF_USER_ALIASES: aliases,
+                    CONF_CLOCK_SYNC: clock_sync,
+                    CONF_CALENDARS: calendars,
+                },
             )
         existing = self.config_entry.options.get(CONF_USER_ALIASES, {})
         default = "\n".join(
@@ -224,11 +231,12 @@ class SpcFlexCOptionsFlow(config_entries.OptionsFlow):
             data_schema=self._schema(  # type: ignore[arg-type]
                 default,
                 self.config_entry.options.get(CONF_CLOCK_SYNC, DEFAULT_CLOCK_SYNC),
+                self.config_entry.options.get(CONF_CALENDARS, DEFAULT_CALENDARS),
             ),
         )
 
     @staticmethod
-    def _schema(default: str, clock_sync: bool) -> vol.Schema:
+    def _schema(default: str, clock_sync: bool, calendars: bool) -> vol.Schema:
         return vol.Schema(
             {
                 vol.Optional(CONF_USER_ALIASES, default=default): selector.TextSelector(
@@ -236,6 +244,9 @@ class SpcFlexCOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(
                     CONF_CLOCK_SYNC, default=clock_sync
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_CALENDARS, default=calendars
                 ): selector.BooleanSelector(),
             }
         )

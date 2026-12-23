@@ -101,7 +101,12 @@
       "ethernet_tx_bytes": {"name": "Ethernet data sent"},
       "ethernet_rx_packets": {"name": "Ethernet packets received"},
       "ethernet_rx_bytes": {"name": "Ethernet data received"},
-      "clock_offset": {"name": "Clock offset"}
+      "clock_offset": {"name": "Clock offset"},
+      "users": {"name": "Users"},
+      "user_profiles": {"name": "User profiles"}
+    },
+    "calendar": {
+      "calendar": {"name": "Calendar {calendar_id}"}
     },
     "button": {
       "open_momentarily": {"name": "Momentary free mode"},
@@ -154,10 +159,12 @@
         "description": "One USER_ID=Display name per line (for example 9995=Home Assistant).",
         "data": {
           "user_aliases": "User name overrides",
-          "keep_clock_in_sync": "Keep the panel clock in sync with Home Assistant"
+          "keep_clock_in_sync": "Keep the panel clock in sync with Home Assistant",
+          "read_calendars": "Read the panel calendars"
         },
         "data_description": {
-          "keep_clock_in_sync": "When the panel clock is more than 3 seconds off, set it to Home Assistant's time, at most once an hour. The Command Profile of the FlexC ATS must allow setting the clock."
+          "keep_clock_in_sync": "When the panel clock is more than 3 seconds off, set it to Home Assistant's time, at most once an hour. The Command Profile of the FlexC ATS must allow setting the clock.",
+          "read_calendars": "Show each panel calendar as a read-only calendar entity. Uses GET_CALENDAR_CONFIG, which the Command Profile must allow. Turning this off removes the calendar entities."
         }
       }
     },

@@ -46,6 +46,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - [Available entities](#available-entities)
   - [Doors](#doors)
   - [Ethernet traffic counters](#ethernet-traffic-counters)
+  - [Users, user profiles and calendars](#users-user-profiles-and-calendars-read-only)
   - [Wireless (RF) diagnostics](#wireless-rf-diagnostics)
   - [Recent FlexC events](#flexc-event-id-diagnostics-optional)
 - [SPC FlexC Card](#spc-flexc-card)
@@ -135,6 +136,7 @@ It implements a native FlexC receiver directly inside Home Assistant. The SPC pa
 - Panel clock offset, administrator-confirmed manual synchronization and optional automatic correction
 - Four raw Ethernet traffic counters and four separate estimated cumulative traffic sensors, with localized units in the card; last observed boot and elapsed-time diagnostics (enabled by default for new installs)
 - Wireless (RF) diagnostics and observed wireless events, where exposed by the panel
+- Optional read-only panel users, user profiles and calendars, with calendars as Home Assistant calendar entities
 - Recent FlexC event history with descriptions from the shared 608-event catalogue
 - Eight read-only panel journals through the administrator-only Logs tab and `spc_flexc.get_log` action, including wireless, access and network logs
 
@@ -184,6 +186,7 @@ Actual feature availability depends on the panel model, firmware, installed modu
 | Panel diagnostics | ✅ |
 | FlexC ATS / ATP diagnostics | ✅ |
 | Ethernet traffic counters | ✅ When supported by the panel; enabled by default |
+| Users, user profiles and calendars | ✅ Read-only, where permitted; optional, off by default |
 | Wireless (RF) diagnostics | ✅ Where reported by the panel |
 | Door contact, exit button and last access | ✅ Where supported and configured |
 | Panel logs | ✅ Administrator-only, where supported |
@@ -261,7 +264,7 @@ Mode Authentification : Utilisateur Commandes seulement
 
 Use dedicated command credentials and enable only the FLEXML permissions required by your installation.
 
-Read permissions are required for the panel and hardware status used by the integration. Alarm control requires area change-mode permissions. Zone inhibition/isolation and Mapping Gate controls additionally require the corresponding commands to be permitted by the Command Profile.
+Read permissions are required for the panel and hardware status used by the integration. Users, user profiles and calendars additionally use `GET_USER_CONFIG`, `GET_USER_PROFILE_CONFIG` and `GET_CALENDAR_CONFIG`; without them, those entities stay unavailable and the rest of the integration is unaffected. Alarm control requires area change-mode permissions. Zone inhibition/isolation and Mapping Gate controls additionally require the corresponding commands to be permitted by the Command Profile.
 
 > [!IMPORTANT]
 > `SPC User Only / Utilisateur SPC seulement` has not been validated as the authentication mode for this integration.
@@ -362,6 +365,28 @@ Two boot diagnostics show the last dated FlexC system boot event actually observ
 The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.
 
 The bundled card displays these counters in a collapsible **Ethernet network** section of the **System** tab, with independent availability indicators for raw and cumulative counters (four each). The two observed boot diagnostics appear beside the panel clock, outside the Ethernet section. The card formats the elapsed time in localized seconds, minutes, hours or days (up to two adjacent units, for example 5 min 59 s); the sensor retains its native seconds unit for statistics and automations. Manage the desired diagnostic entities under **Settings → Devices & services → SPC FlexC → Entities**, then reload the integration or dashboard if needed. Missing and unavailable values are distinguished; the card only displays existing Home Assistant entity states and does not request additional panel reads. Packet counts and data sizes are formatted for the card language, using decimal units for byte/SI states and binary units for explicitly IEC states; entity values and statistics are unchanged.
+
+### Users, user profiles and calendars (read-only)
+
+The integration can read the panel's users, user profiles and calendars. Nothing is written to the panel. All three are **off by default**, so an upgrade sends no new commands to the panel until you turn them on:
+
+- **Users** (diagnostic sensor, disabled by default): the number of users, with each user's number, name, user profiles, validity dates, whether a card is assigned and the keypad language as attributes. PINs, card numbers and web passwords are dropped while the reply is parsed: they are never kept, logged or shown. Enable the sensor under **Settings → Devices & services → SPC FlexC → Entities**.
+- **User profiles** (diagnostic sensor, disabled by default): the number of profiles, with each profile's name, areas, calendar and the doors it has a setting for. Enable it the same way.
+- **Calendars**: turn on **Read the panel calendars** in the integration options (**Configure**). One calendar entity is then added per panel calendar, also for calendars added on the panel later. Turning the option off removes the calendar entities and stops the reads. While it is off, the integration does not load Home Assistant's calendar component either.
+
+A calendar entity shows the periods from the panel's week types and week times; an exception day of the calendar replaces the week times on its days. A time without an end in the panel is shown as a one-minute event. Times are placed in Home Assistant's time zone: a period that crosses a daylight saving change keeps its real length, and a time in the hour skipped when the clocks go forward starts when that hour ends. **The calendars show the schedules configured in the panel. They do not show or guarantee who actually has access at a given moment**: that also depends on the users, their profiles, validity dates and the panel's own rules.
+
+Each part is read only while it is on and an entity showing it is enabled. The users are also forgotten at the next panel update once the Users sensor is disabled, also while the panel cannot be reached. A part is read at start-up, again when the panel's last configuration change times (`TIME_USERS`, `TIME_SYSCFG` in the panel summary) move, and at least once a day in case a change moved neither. A change made on the panel's web page or a keypad therefore normally appears within a few panel updates.
+
+The read follows the Ethernet counters in the panel update, and is skipped when the panel did not answer them. At most one part is read per update and each command is sent once, with the normal command deadline and no retry within the update, so an alarm command waits for at most one of these replies. Nothing is sent unless the command can go out at once: the read never waits for the panel to reconnect.
+
+- A command refused by the Command Profile (not available or not permitted) makes that part unavailable until the next FlexC session.
+- An unreadable reply, another error code or a FlexC error message keeps the last values and waits 15 minutes before that part is read again. A lost connection is never followed by a quick retry, also not in the next FlexC session: it waits 15 minutes, and every further loss in a row twice as long (at most a day). A reply after which the session changed while it was waited on for the whole deadline counts as a slow reply (below).
+- A reply slower than the command deadline also ends the FlexC session. A first one waits 15 minutes like the failures above; every further one in a row waits twice as long (30 minutes, an hour, …, at most a day), also when the configuration changes in between. Only a reply that arrives starts the count again. A user list too large to arrive within the deadline therefore stays unavailable rather than ending the session again and again.
+- When a read fails after an earlier one succeeded, the entities keep the last values read and set the attribute `stale` to `true`; `last_read` shows when the values were read. A failed refresh is therefore never shown as an empty list or a calendar without periods.
+- None of these fails the update.
+
+**Who can see this.** Home Assistant has no per-entity permissions: every Home Assistant user, and every dashboard or automation, can read the state and attributes of these entities, including user names and validity dates. Enable them only if that is acceptable for your installation. The lists, schedules and `last_read`/`stale` are kept out of the recorder, so they are not stored in the history database; only the entity states (counts, current calendar period) are recorded.
 
 ### Wireless (RF) diagnostics
 
@@ -693,6 +718,8 @@ Depending on the panel, firmware and installed hardware, SPC FlexC can expose in
 - X-BUS auxiliary power values;
 - X-BUS tamper fault, inhibition and isolation states;
 - raw protocol metadata retained for troubleshooting.
+
+The downloadable diagnostics contain only the number of users, user profiles, calendars and exception days, never their contents.
 
 Some states are updated immediately from unsolicited FlexC events. Missing optional fields are tolerated because not every SPC installation exposes the same diagnostics.
 
