@@ -8,7 +8,7 @@ from .const import ETHERNET_COUNTER_INTERVAL
 from .flexc.panel_status import ETHERNET_COUNTERS
 
 MODULUS = 2**32
-MAX_GAP = 2 * ETHERNET_COUNTER_INTERVAL
+MAX_ROLLOVER_GAP = 2 * ETHERNET_COUNTER_INTERVAL
 
 
 def _timestamp(value: Any) -> datetime | None:
@@ -71,7 +71,7 @@ class EthernetHistory:
     def observe(
         self, counters: dict[str, int], now: datetime, *, continuous: bool = True
     ) -> dict[str, int]:
-        """Accumulate a complete sample; rebaseline unknown gaps."""
+        """Accumulate observed increases without guessing ambiguous decreases."""
         current = _snapshot(counters)
         if not current:
             return {}
@@ -89,13 +89,16 @@ class EthernetHistory:
                 # The traffic before the reset cannot be recovered.
                 for key in current:
                     self.totals[key] += current[key]
-            elif elapsed <= MAX_GAP:
+            else:
                 for key, value in current.items():
                     old = self.previous[key]
                     if value >= old:
+                        # A positive delta is a lower bound even after a gap:
+                        # an unobserved reset or wrap can only hide traffic.
                         self.totals[key] += value - old
                     elif (
                         continuous
+                        and elapsed <= MAX_ROLLOVER_GAP
                         and key == "TX_BYTES"
                         and MODULUS * 9 // 10 <= old < MODULUS
                         and value <= MODULUS // 10

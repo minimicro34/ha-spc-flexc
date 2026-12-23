@@ -4,6 +4,29 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1-beta.5] - 2026-12-23
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.5`
+- SPC FlexC Card: `1.2.1` (unchanged)
+
+### Fixed
+
+- Preserve non-negative Ethernet counter differences after delayed polling or reconnection instead of discarding them when the interval exceeds ten minutes. Keep conservative rollover inference and panel reset handling unchanged.
+
+### Tests
+
+- Cover delayed polling, resumed polling, restored history after a long gap, unknown decreases, ambiguous rollovers and observed or inferred panel resets.
+
+### Known limitations
+
+- Traffic discarded by previous versions is not automatically restored; estimated totals can still undercount when a reset or rollover is missed. Real-panel validation of the fix remains pending.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.4...v1.2.1-beta.5
+
+---
+
 ## [1.2.1-beta.4] - 2026-12-23
 
 ### Version
