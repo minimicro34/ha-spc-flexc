@@ -163,6 +163,8 @@
     }
   },
   "exceptions": {
+    "ethernet_repair_invalid": {"message": "Les écarts, l’historique ou la confirmation sont invalides, périmés ou déjà utilisés."},
+    "ethernet_repair_save_failed": {"message": "La sauvegarde n’a pas été confirmée. Ne pas créer une nouvelle correction ; réessayer avec la même confirmation pour sauvegarder sans ajouter une seconde fois."},
     "no_loaded_entry": {
       "message": "Aucune intégration SPC FlexC chargée n'a été trouvée."
     },
@@ -251,6 +253,24 @@
     }
   },
   "services": {
+    "repair_ethernet_totals": {
+      "name": "Réparer les cumuls Ethernet estimés",
+      "description": "Correction locale et ponctuelle des diagnostics. Fournir quatre écarts positifs ou nuls vérifiés. Sans confirmation, aperçu uniquement ; répéter avec la confirmation retournée pour sauvegarder. Administrateurs uniquement. Ne modifie ni la centrale ni l’historique Recorder.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Centrale",
+          "description": "Centrale SPC FlexC. Nécessaire seulement s'il y en a plusieurs."
+        },
+        "offsets": {
+          "name": "Écarts",
+          "description": "Quatre écarts entiers : TX_PACKETS, TX_BYTES, RX_PACKETS, RX_BYTES."
+        },
+        "confirmation": {
+          "name": "Confirmation",
+          "description": "Laisser vide pour un aperçu ; utiliser la confirmation retournée pour appliquer."
+        }
+      }
+    },
     "get_log": {
       "name": "Lire un journal de la centrale",
       "description": "Lit un journal de la centrale SPC et renvoie ses entrées, les plus récentes d'abord. Réservé aux administrateurs. Les données de carte et les champs non décodés de la centrale ne sont pas renvoyés ; les textes de la centrale sont renvoyés tels quels. La centrale envoie toujours le journal complet ; la limite réduit uniquement le nombre d'entrées renvoyées.",

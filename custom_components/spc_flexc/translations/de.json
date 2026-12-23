@@ -187,6 +187,8 @@
     }
   },
   "exceptions": {
+    "ethernet_repair_invalid": {"message": "Differenzen, Verlauf oder Bestätigung sind ungültig, veraltet oder bereits verwendet."},
+    "ethernet_repair_save_failed": {"message": "Speicherung nicht bestätigt. Keine neue Korrektur erstellen; dieselbe Bestätigung erneut verwenden, ohne die Werte nochmals zu addieren."},
     "no_loaded_entry": {
       "message": "Keine geladene SPC FlexC-Integration gefunden."
     },
@@ -275,6 +277,24 @@
     }
   },
   "services": {
+    "repair_ethernet_totals": {
+      "name": "Geschätzte Ethernet-Summen korrigieren",
+      "description": "Einmalige lokale Diagnosekorrektur. Vier geprüfte, nicht negative Differenzen angeben. Ohne Bestätigung nur Vorschau; mit der zurückgegebenen Bestätigung erneut ausführen, um zu speichern. Nur Administratoren. Keine Änderung der Zentrale oder des Recorder-Verlaufs.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Zentrale",
+          "description": "SPC FlexC-Zentrale. Nur bei mehreren Zentralen erforderlich."
+        },
+        "offsets": {
+          "name": "Differenzen",
+          "description": "Vier ganzzahlige Differenzen: TX_PACKETS, TX_BYTES, RX_PACKETS, RX_BYTES."
+        },
+        "confirmation": {
+          "name": "Bestätigung",
+          "description": "Für die Vorschau leer lassen; zum Anwenden die zurückgegebene Bestätigung verwenden."
+        }
+      }
+    },
     "get_log": {
       "name": "Ereignisspeicher der Zentrale lesen",
       "description": "Liest einen Ereignisspeicher der SPC-Zentrale und gibt die Einträge in absteigender zeitlicher Reihenfolge zurück. Nur für Administratoren. Kartendaten und nicht dekodierte Felder der Zentrale werden nicht zurückgegeben; die Texte der Zentrale bleiben unverändert. Die Zentrale sendet immer den vollständigen Ereignisspeicher; das Limit begrenzt nur die Anzahl der zurückgegebenen Einträge.",

@@ -357,6 +357,25 @@ The counters start again from 0 when the panel restarts, which `total_increasing
 
 Four additional estimated cumulative sensors count traffic observed after the initial complete sample, starting at zero. They preserve their totals across Home Assistant restarts. A plausible isolated 32-bit TX bytes rollover is accounted for only during continuous observation; simultaneous decreases of all four counters or a dated observed boot event are treated as a reset. Non-negative counter differences are accumulated even after delayed reads or reconnects; they are a lower bound if a reset or wrap was missed. Unknown decreases are not reconstructed, and a suspected TX bytes wrap across a gap longer than ten minutes is not reconstructed. Traffic discarded by an earlier release is not recovered automatically. These estimates are not exact lifetime totals. The original entities and Recorder statistics are unchanged.
 
+#### Recovering previously discarded Ethernet increments
+
+Only when verified historical readings establish missing increments, an administrator may call `spc_flexc.repair_ethernet_totals` from Home Assistant's Actions tool. This is a one-time correction per integration entry, not an automatic migration. Back up the installation first. Pass four exact, non-negative integer offsets in packets and bytes (at least one nonzero):
+
+```yaml
+action: spc_flexc.repair_ethernet_totals
+data:
+  offsets:
+    TX_PACKETS: 100
+    TX_BYTES: 2000
+    RX_PACKETS: 100
+    RX_BYTES: 2000
+```
+
+These example values are synthetic. Specify `config_entry_id` when several panels are configured. The action returns a preview of the old and corrected totals and a confirmation bound to the current sample. To apply, repeat with the same offsets and the returned confirmation in `data.confirmation`. A changed sample invalidates the preview; obtain a new preview and review it. The saved receipt prevents a second repair. If a save reports an uncertain outcome, retry the same confirmation, not a new correction. The receipt includes the time of application, and the next polls continue with the same raw counter baseline.
+
+The action does not send any command to the panel, modify raw counters or rewrite Recorder. A positive correction may appear as traffic at the time of the repair in Home Assistant's long-term statistics. If historical statistics are used, retain the preview and verify the actual state transition and compiled statistics before separately adjusting the statistic sums via Home Assistant, attributing only verified missing increments to their recorded intervals and subtracting the correction from the interval in which the jump was counted. Do not apply a blanket adjustment or repeat an uncertain statistics write. Raw state history is intentionally preserved.
+
+
 Two boot diagnostics show the last dated FlexC system boot event actually observed and the elapsed time since it. Neither is a native uptime counter; a missed event may leave the last observed date stale. There is no automatic panel journal read or new network command. All ten Ethernet and boot diagnostic entities are enabled by default for new registry entries. Existing enabled or disabled registry choices are preserved; users can disable any diagnostic entity. A new installation therefore performs the existing read-only Ethernet polling by default when supported, without increasing its frequency or adding a command.
 
 The panel reports no error or drop counters, so a packet lost on the network does not show here. A reply that says the command is not available stops the read until the next FlexC session; any other failed read makes the sensors unavailable until the next read.

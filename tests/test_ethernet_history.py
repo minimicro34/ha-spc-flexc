@@ -2,7 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-from custom_components.spc_flexc.ethernet_history import MODULUS, EthernetHistory
+import pytest
+
+from custom_components.spc_flexc.ethernet_history import (
+    MODULUS,
+    EthernetHistory,
+    EthernetRepairError,
+)
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 LATER = START + timedelta(minutes=5)
@@ -152,3 +158,41 @@ def test_long_gap_with_all_counters_decreasing_keeps_reset_heuristic() -> None:
     assert history.observe(
         sample(20, 2, 30, 3), START + timedelta(hours=2), continuous=False
     ) == sample(20, 2, 30, 3)
+
+
+def test_repair_preview_apply_restore_and_retry() -> None:
+    history = EthernetHistory()
+    history.observe(sample(100, 10, 200, 20), START)
+    history.observe(sample(150, 15, 250, 25), LATER)
+    offsets = sample(10, 1, 20, 2)
+    original = history.dump()
+    preview = history.preview_repair(offsets)
+    assert history.dump() == original
+    assert preview["after"] == sample(60, 6, 70, 7)
+    receipt = history.apply_repair(offsets, preview["confirmation"], LATER)
+    assert history.previous == original["previous"]
+    assert history.sampled_at == LATER
+    restored = EthernetHistory.restore(history.dump())
+    later = LATER + timedelta(minutes=5)
+    assert restored.observe(sample(160, 16, 280, 28), later) == sample(70, 7, 100, 10)
+    assert restored.apply_repair(offsets, preview["confirmation"], later) == receipt
+    assert restored.totals == sample(70, 7, 100, 10)
+
+
+def test_repair_refuses_stale_invalid_and_second_correction() -> None:
+    history = EthernetHistory()
+    offsets = sample(10, 1, 20, 2)
+    with pytest.raises(EthernetRepairError):
+        history.preview_repair(offsets)
+    history.observe(sample(100, 10, 200, 20), START)
+    for invalid in ({}, sample(-1, 1, 2, 3), sample(0, 0, 0, 0)):
+        with pytest.raises(EthernetRepairError):
+            history.preview_repair(invalid)
+    preview = history.preview_repair(offsets)
+    history.observe(sample(150, 15, 250, 25), LATER)
+    with pytest.raises(EthernetRepairError):
+        history.apply_repair(offsets, preview["confirmation"], LATER)
+    current = history.preview_repair(offsets)
+    history.apply_repair(offsets, current["confirmation"], LATER)
+    with pytest.raises(EthernetRepairError):
+        history.preview_repair(sample(100, 10, 200, 20))

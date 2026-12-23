@@ -4,6 +4,29 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1-beta.6] - 2026-12-23
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.6`
+- SPC FlexC Card: `1.2.1` (unchanged)
+
+### Added
+
+- Administrator-only, one-time repair of locally estimated Ethernet totals, with preview, snapshot-bound confirmation and a persistent receipt preventing duplicate application. No panel command or automatic Recorder rewrite is involved.
+
+### Tests
+
+- Verify invalid and stale repairs, persistence, retry after an uncertain save, administrator authorization and the fixed-phase polling boundary with a simulated monotonic clock.
+
+### Known limitations
+
+- Historical corrections must come from verified readings. Recorder statistics require a separate reviewed correction to attribute recovered traffic to past intervals rather than the repair time.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.5...v1.2.1-beta.6
+
+---
+
 ## [1.2.1-beta.5] - 2026-12-23
 
 ### Version

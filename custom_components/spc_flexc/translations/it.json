@@ -187,6 +187,8 @@
     }
   },
   "exceptions": {
+    "ethernet_repair_invalid": {"message": "Incrementi, cronologia o conferma non validi, obsoleti o già utilizzati."},
+    "ethernet_repair_save_failed": {"message": "Salvataggio non confermato. Non creare una nuova correzione; riprovare con la stessa conferma per salvare senza sommare di nuovo."},
     "area_not_ready_engineer": {
       "message": "Impossibile inserire {area}: la modalità installatore è attiva (motivo SPC {reason})."
     },
@@ -275,6 +277,24 @@
     }
   },
   "services": {
+    "repair_ethernet_totals": {
+      "name": "Correggi i totali Ethernet stimati",
+      "description": "Correzione diagnostica locale una tantum. Fornire quattro incrementi non negativi verificati. Senza conferma mostra solo un’anteprima; ripetere con la conferma restituita per salvare. Solo amministratori. Non modifica la centrale né la cronologia Recorder.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Centrale",
+          "description": "Centrale SPC FlexC. Necessaria solo se ce ne sono più di una."
+        },
+        "offsets": {
+          "name": "Incrementi",
+          "description": "Quattro incrementi interi: TX_PACKETS, TX_BYTES, RX_PACKETS, RX_BYTES."
+        },
+        "confirmation": {
+          "name": "Conferma",
+          "description": "Lasciare vuoto per l’anteprima; usare la conferma restituita per applicare."
+        }
+      }
+    },
     "get_log": {
       "name": "Leggi storico della centrale",
       "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo; il parametro limite limita gli eventi restituiti.",

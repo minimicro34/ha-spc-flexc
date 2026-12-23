@@ -187,6 +187,8 @@
     }
   },
   "exceptions": {
+    "ethernet_repair_invalid": {"message": "Differenserna, historiken eller bekräftelsen är ogiltiga, inaktuella eller redan använda."},
+    "ethernet_repair_save_failed": {"message": "Sparandet har inte bekräftats. Skapa ingen ny korrigering; försök igen med samma bekräftelse för att spara utan att lägga till värdena igen."},
     "no_loaded_entry": {
       "message": "Ingen laddad SPC FlexC-integration hittades."
     },
@@ -275,6 +277,24 @@
     }
   },
   "services": {
+    "repair_ethernet_totals": {
+      "name": "Korrigera uppskattade Ethernet-totaler",
+      "description": "Lokal engångskorrigering av diagnostik. Ange fyra verifierade icke-negativa differenser. Utan bekräftelse visas bara en förhandsvisning; upprepa med den returnerade bekräftelsen för att spara. Endast administratörer. Ändrar inte centralen eller Recorder-historiken.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Central",
+          "description": "SPC FlexC-central. Behövs bara om det finns flera."
+        },
+        "offsets": {
+          "name": "Differenser",
+          "description": "Fyra heltalsdifferenser: TX_PACKETS, TX_BYTES, RX_PACKETS, RX_BYTES."
+        },
+        "confirmation": {
+          "name": "Bekräftelse",
+          "description": "Lämna tomt för förhandsvisning; använd den returnerade bekräftelsen för att tillämpa."
+        }
+      }
+    },
     "get_log": {
       "name": "Läs centralens logg",
       "description": "Läser en logg från SPC-centralen och returnerar posterna, nyaste först. Endast för administratörer. Kortdata och okodade fält från centralen returneras inte; centralens texter returneras som de är skrivna. Centralen skickar alltid hela loggen; gränsen minskar endast antalet returnerade poster.",

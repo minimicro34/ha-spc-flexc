@@ -156,3 +156,7 @@ On 2026-12-21, the unchanged v1.2.0 commit failed during the Home Assistant test
 ### Transport data minimization
 
 Keep the outbound command context limited to integer session metadata required for the next DATA frame. Incoming frame contents are used transiently for validation, acknowledgements, event handling and reply assembly, not cached as the next command context or as an unused last-message snapshot. Preserve the existing ACK timing, cumulative multipart acknowledgements, duplicate handling, command lock and session invalidation. The command's reply buffers remain necessary until command cleanup; this is data minimization, not guaranteed memory erasure. Test changes with synthetic frames and the compatibility matrix; real-panel validation remains separate.
+
+### Ethernet diagnostic maintenance
+
+A one-time administrator-only repair may add independently verified missing Ethernet increments to the persisted local history. Preview and confirmation bind the exact current snapshot; a saved receipt prevents duplicate addition and allows retry after an uncertain save. No panel writes, raw counter changes or automatic Recorder history adjustments. Historical Recorder sums must be reconciled separately against the actual recorded correction event, without inventing traffic or duplicating the jump. Use synthetic values in tests and public documentation.

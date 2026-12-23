@@ -18,15 +18,18 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
 from .coordinator import ClockNotConfirmed
+from .ethernet_history import EthernetRepairError
 from .flexc.connection import FlexCError
 from .flexc.flexml import FlexMLError, FlexMLReplyError
 from .flexc.logs import LOG_KINDS, LogReadBusy
+from .flexc.panel_status import ETHERNET_COUNTERS
 
 if TYPE_CHECKING:
     from .coordinator import SpcFlexCCoordinator
 
 SERVICE_GET_LOG = "get_log"
 SERVICE_SET_CLOCK = "set_clock"
+SERVICE_REPAIR_ETHERNET_TOTALS = "repair_ethernet_totals"
 
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_LOG = "log"
@@ -38,6 +41,24 @@ DEFAULT_LIMIT = 100
 RESULT_NOT_PERMITTED = "65"
 
 SET_CLOCK_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
+
+
+def _nonnegative_integer(value: Any) -> int:
+    if type(value) is not int or value < 0:
+        raise vol.Invalid("expected a non-negative integer")
+    return value
+
+
+REPAIR_ETHERNET_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Required("offsets"): vol.Schema(
+            {vol.Required(key): _nonnegative_integer for key in ETHERNET_COUNTERS}
+        ),
+        vol.Optional("confirmation"): cv.string,
+    }
+)
+
 
 GET_LOG_SCHEMA = vol.Schema(
     {
@@ -159,6 +180,24 @@ async def _async_set_clock(hass: HomeAssistant, call: ServiceCall) -> ServiceRes
     return {"clock_offset": offset}
 
 
+async def _async_repair_ethernet_totals(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    coordinator = _coordinator(hass, call)
+    try:
+        return await coordinator.async_repair_ethernet_totals(
+            call.data["offsets"], call.data.get("confirmation")
+        )
+    except EthernetRepairError as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ethernet_repair_invalid"
+        ) from err
+    except (HomeAssistantError, OSError, TypeError, ValueError) as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="ethernet_repair_save_failed"
+        ) from err
+
+
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's services (once).
 
@@ -191,4 +230,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
         set_clock,
         schema=SET_CLOCK_SCHEMA,  # type: ignore[arg-type]
         supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def repair_ethernet_totals(call: ServiceCall) -> ServiceResponse:
+        return await _async_repair_ethernet_totals(hass, call)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_REPAIR_ETHERNET_TOTALS,
+        repair_ethernet_totals,
+        schema=REPAIR_ETHERNET_SCHEMA,  # type: ignore[arg-type]
+        supports_response=SupportsResponse.ONLY,
     )
