@@ -1094,6 +1094,28 @@ async def test_lost_connection_waits_longer_each_time_also_in_a_new_session(
     assert "users" not in coordinator._configuration_lost_count
 
 
+@pytest.mark.asyncio
+async def test_unreadable_reply_waits_the_fixed_time(monkeypatch) -> None:
+    """A reply without FLEXML_REPLY is not a lost connection: no doubling."""
+    from custom_components.spc_flexc.flexc.connection import FlexCProtocolError
+
+    clock = [1000.0]
+    monkeypatch.setattr(
+        "custom_components.spc_flexc.coordinator.time.monotonic", lambda: clock[0]
+    )
+    coordinator = _coordinator(profile_listeners=0, calendar_listeners=0)
+    coordinator._configuration_read_for["calendars"] = ("1", "1")
+    coordinator._configuration_read_at["calendars"] = clock[0]
+    coordinator.client.async_get_users = AsyncMock(
+        side_effect=FlexCProtocolError("no FLEXML_REPLY")
+    )
+    for count in (1, 2, 3):
+        await _read(coordinator)
+        assert coordinator.client.async_get_users.await_count == count
+        clock[0] += CONFIGURATION_RETRY_AFTER
+    assert "users" not in coordinator._configuration_lost_count
+
+
 def _updating_coordinator(**kwargs):
     """A coordinator running the real update and configuration read."""
     coordinator = _coordinator(**kwargs)

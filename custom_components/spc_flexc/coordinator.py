@@ -54,6 +54,7 @@ from .flexc.connection import (
     FlexCCommandTimeout,
     FlexCConnectionError,
     FlexCError,
+    FlexCProtocolError,
 )
 from .flexc.discovery import (
     async_discover_areas,
@@ -775,7 +776,9 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                     # the reply was too slow, as with a timeout.
                     raise FlexCCommandTimeout(str(err)) from err
                 raise
-        except (FlexMLError, FlexCCommandError) as err:
+        except (FlexMLError, FlexCCommandError, FlexCProtocolError) as err:
+            # An unreadable reply (FlexCProtocolError: no FLEXML_REPLY) is not
+            # a lost connection: it waits the fixed time below.
             if isinstance(err, FlexCCommandTimeout) and (
                 self._configuration_timeouts.get(part, 0) >= 1
             ):
