@@ -297,7 +297,7 @@
     },
     "get_log": {
       "name": "Leggi storico della centrale",
-      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo; il parametro limite limita gli eventi restituiti.",
+      "description": "Legge lo storico dalla centrale SPC e ne restituisce le voci, dalla più recente. Solo per amministratori. I dati dei badge e i campi non decodificati della centrale non vengono restituiti; i testi della centrale sono restituiti così come sono. La centrale invia sempre lo storico completo. Il parametro Eventi riduce il numero di voci restituite.",
       "fields": {
         "config_entry_id": {
           "name": "Centrale",
@@ -316,7 +316,7 @@
           "description": "Numero dell'ATP all'interno dell'ATS, per gli storici ATP (predefinito 1)."
         },
         "limit": {
-          "name": "Limite",
+          "name": "Eventi",
           "description": "Numero massimo di voci restituite."
         }
       }

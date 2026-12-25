@@ -4,6 +4,25 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1-beta.7] - 2026-12-25
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1-beta.7`
+- SPC FlexC Card: `1.2.2`
+
+### Fixed
+
+- Improve the Italian event history limit label and explanatory text in both the integration and bundled card ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)). The panel still sends the complete history; the limit only reduces returned or displayed entries.
+
+### Contributors
+
+- Thanks to @indigo2gm for the Italian localization review.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1-beta.6...v1.2.1-beta.7
+
+---
+
 ## [1.2.1-beta.6] - 2026-12-23
 
 ### Version

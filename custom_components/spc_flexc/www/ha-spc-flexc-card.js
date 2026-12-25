@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.1";
+const CARD_VERSION = "1.2.2";
 
 // One in-flight clock action per panel in this loaded dashboard page.
 const spcClockBusy = new Set();
@@ -5762,10 +5762,10 @@ const SPC_FLEXC_CARD_TRANSLATIONS = {
     "logs.door": "Porta",
     "logs.ats_select": "ATS",
     "logs.atp_select": "ATP",
-    "logs.limit": "Limite",
+    "logs.limit": "Eventi",
     "logs.refresh": "Aggiorna",
     "logs.read": "Leggi storico",
-    "logs.limit_hint": "La centrale invia sempre lo storico completo; il parametro limite limita gli eventi restituiti.",
+    "logs.limit_hint": "La centrale invia sempre lo storico completo. Il parametro Eventi riduce il numero di voci visualizzate.",
     "logs.none": "Nessun dispositivo disponibile per questo storico.",
     "logs.busy": "Lettura in corso…",
     "logs.failed": "Lettura non riuscita",
