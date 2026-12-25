@@ -50,4 +50,10 @@ assert.equal(dict.de["panel_status.ethernet_link"], "Ethernet-Verbindungsalarm")
 assert.equal(dict.de["system.engineer_active"], "Konfigurationsmodus");
 assert.equal(de["entity.binary_sensor.xbus_tamper_isolated.name"], "Sabotage abgeschaltet");
 assert.ok(de["exceptions.area_not_ready_engineer.message"].includes("Konfigurationsmodus"));
+// Keep the event history wording consistent with the Italian native-speaker review.
+const it = flatten(await readTranslation("it"));
+assert.equal(dict.it["logs.limit"], "Eventi");
+assert.ok(dict.it["logs.limit_hint"].includes("voci visualizzate"));
+assert.equal(it["services.get_log.fields.limit.name"], "Eventi");
+assert.ok(it["services.get_log.description"].includes("voci restituite"));
 console.log("All five integration and card locales, English source strings, keys and placeholders verified.");
