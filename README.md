@@ -464,7 +464,17 @@ The **Doors** tab exposes the available door commands and door contact, exit but
 
 **System**
 
-![SPC FlexC Card - System view](docs/screenshots/system.png)
+![SPC FlexC Card - System diagnostics and communications](docs/screenshots/system.png)
+
+![SPC FlexC Card - Panel information and power diagnostics](docs/screenshots/system2.png)
+
+**Ethernet traffic counters**
+
+![SPC FlexC Card - Raw and estimated cumulative Ethernet traffic counters](docs/screenshots/ethernet.png)
+
+**Panel logs**
+
+![SPC FlexC Card - System journal](docs/screenshots/logs.png)
 
 ### Migrating from the standalone HACS card
 
