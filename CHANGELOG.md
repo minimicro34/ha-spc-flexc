@@ -4,6 +4,56 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1] - 2026-12-26
+
+### Version
+
+- Integration (`manifest.json`): `1.2.1`
+- SPC FlexC Card: `1.2.2`
+
+### Added
+
+- Four estimated cumulative Ethernet traffic sensors alongside the original four raw counters, with persistent totals, conservative TX byte rollover inference and panel reset handling.
+- Two diagnostics for the last observed panel boot and elapsed time since that event, using received dated events without automatic journal reads.
+- Administrator-only `spc_flexc.repair_ethernet_totals` action for one-time recovery of independently verified missing increments, with preview, snapshot-bound confirmation and a persistent receipt preventing duplicate application.
+
+### Changed
+
+- Enable the eight Ethernet counters and two boot diagnostics by default for new registry entries; preserve existing enabled/disabled preferences and the existing conditional five-minute polling interval.
+- Present raw and cumulative counters separately in the System tab, with independent availability indicators and localized quantities. Display boot diagnostics alongside the panel clock, with localized elapsed time in up to two adjacent units.
+- Minimize unnecessary retention of decoded FlexC frame contents while preserving the existing command, acknowledgement and session behavior ([#70](https://github.com/minimicro34/ha-spc-flexc/pull/70)).
+- Use the official Home Assistant pytest Bluetooth extra for matching development environments ([#69](https://github.com/minimicro34/ha-spc-flexc/pull/69)); manifest and Python changes trigger compatibility testing.
+
+### Fixed
+
+- Accumulate non-negative traffic differences even after delayed reads or reconnection; retain conservative limits on rollover inference.
+- Refresh the bundled card resource URL when its content changes, including when the card version stays the same.
+- Complete missing X-BUS diagnostics, tamper inhibition and zone isolation labels, and improve Italian event history wording in the integration and bundled card ([#15](https://github.com/minimicro34/ha-spc-flexc/issues/15)). The selected limit affects returned or displayed entries, not the history sent by the panel.
+
+### Tests
+
+- Regression coverage for counters, delayed polling, reconnects, rollover/reset inference, history restoration, repair authorization and idempotence, boot diagnostics, card formatting and availability, localization parity and transport data minimization.
+
+### Real-world validation
+
+- On SPC4300 firmware 3.16.1, the maintainer observed all four cumulative sensors increase, retain their totals across a Home Assistant restart and continue correctly after a deliberate panel reboot reset the raw counters. The observed boot date and elapsed-time diagnostics were displayed.
+- With beta.7, the independently established repair offsets were retained after a Home Assistant restart for all four cumulative sensors.
+
+### Known limitations
+
+- Estimated totals represent observed traffic, not exact lifetime totals. Physical rollover handling remains to be verified; counter widths other than the reported 32-bit TX bytes counter remain unconfirmed.
+- Boot diagnostics reflect the last dated boot event observed, not native uptime. Missed events may leave the date stale.
+- Previously discarded increments are not automatically recovered; historical Recorder statistics require a separate reviewed correction only when applicable.
+- Updated Italian event history wording awaits native-speaker confirmation. Read-only user, profile and calendar discovery remains a separate future development phase.
+
+### Contributors
+
+- Thanks to [@ToFinToFun](https://github.com/ToFinToFun) for the Ethernet diagnostics, rollover report and compatibility collaboration, and to [@indigo2gm](https://github.com/indigo2gm) for the Italian localization review.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.0...v1.2.1
+
+---
+
 ## [1.2.1-beta.7] - 2026-12-25
 
 ### Version
