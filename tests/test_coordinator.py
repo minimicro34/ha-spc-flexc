@@ -64,6 +64,7 @@ def _coordinator_stub() -> MagicMock:
     coordinator._zone_poll_task = None
     coordinator._pending_zone_restores = set()
     coordinator._pir_event_generation = {}
+    coordinator._fault_event_revisions = {}
     coordinator._xbus_poll_task = None
     coordinator._last_area_diagnostic_log = 0.0
     coordinator.client.async_ensure_connected = AsyncMock()
@@ -621,6 +622,45 @@ async def test_update_data_refreshes_discovered_panel_objects() -> None:
     assert state.ats[2].name == "FlexC"
     assert state.areas[1].name == "Home"
     assert state.faults.rf_jamming is False
+
+
+@pytest.mark.asyncio
+async def test_modem_fault_poll_preserves_newer_events_and_unknown_modem_2() -> None:
+    coordinator = _coordinator_stub()
+    coordinator.client.async_get_panel_summary = AsyncMock(return_value={})
+    coordinator.client.async_get_alert_status = AsyncMock(return_value=[])
+
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+    faults = coordinator.state.faults
+    assert faults.modem_1_fault is False
+    assert faults.modem_1_line_fault is False
+    assert faults.modem_2_fault is None
+    assert faults.modem_2_line_fault is None
+
+    async def read_with_faults():
+        for event_id in ("6100", "6106", "6112", "6114"):
+            SpcFlexCCoordinator._handle_flexc_event(coordinator, {"EV_ID": event_id})
+        return []
+
+    coordinator.client.async_get_alert_status = AsyncMock(side_effect=read_with_faults)
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+    assert faults.modem_1_fault is True
+    assert faults.modem_1_line_fault is True
+    assert faults.modem_2_fault is True
+    assert faults.modem_2_line_fault is True
+
+    coordinator.client.async_get_alert_status = AsyncMock(
+        return_value=[{"ALERT_ID": "1"}]
+    )
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+    assert faults.modem_2_fault is True
+
+    coordinator.client.async_get_alert_status = AsyncMock(return_value=[])
+    await SpcFlexCCoordinator._async_update_data(coordinator)
+    assert faults.modem_1_fault is False
+    assert faults.modem_1_line_fault is False
+    assert faults.modem_2_fault is False
+    assert faults.modem_2_line_fault is False
 
 
 @pytest.mark.asyncio

@@ -57,6 +57,25 @@ def test_modem_line_fault_events() -> None:
     assert faults.modem_1_line_fault is False
 
 
+@pytest.mark.parametrize(
+    ("field", "fault_id", "restore_id"),
+    [
+        ("modem_2_fault", "6112", "6113"),
+        ("modem_2_line_fault", "6114", "6115"),
+    ],
+)
+def test_modem_2_events(field, fault_id, restore_id) -> None:
+    faults = FaultState(modem_1_fault=True, modem_1_line_fault=True)
+    assert getattr(faults, field) is None
+    assert apply_event(faults, {"EV_ID": fault_id})
+    assert getattr(faults, field) is True
+    assert not apply_event(faults, {"EV_ID": fault_id})
+    assert apply_event(faults, {"EV_ID": restore_id})
+    assert getattr(faults, field) is False
+    assert faults.modem_1_fault is True
+    assert faults.modem_1_line_fault is True
+
+
 def test_xbus_mains_fault_events() -> None:
     """Test X-BUS mains fault and restore events."""
     faults = FaultState()

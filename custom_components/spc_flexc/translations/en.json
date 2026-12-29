@@ -52,6 +52,10 @@
   },
   "entity": {
     "binary_sensor": {
+      "modem_1_fault": {"name": "Modem 1 fault"},
+      "modem_1_line_fault": {"name": "Modem 1 line fault"},
+      "modem_2_fault": {"name": "Modem 2 fault"},
+      "modem_2_line_fault": {"name": "Modem 2 line fault"},
       "psu_fault": {"name": "PSU fault"},
       "aux_fuse_fault": {"name": "Auxiliary fuse fault"},
       "external_bell_fuse_fault": {"name": "External bell fuse fault"},

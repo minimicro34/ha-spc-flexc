@@ -52,6 +52,10 @@
   },
   "entity": {
     "binary_sensor": {
+      "modem_1_fault": {"name": "Défaut modem 1"},
+      "modem_1_line_fault": {"name": "Défaut ligne modem 1"},
+      "modem_2_fault": {"name": "Défaut modem 2"},
+      "modem_2_line_fault": {"name": "Défaut ligne modem 2"},
       "psu_fault": {"name": "Défaut alimentation"},
       "aux_fuse_fault": {"name": "Fusible auxiliaire"},
       "external_bell_fuse_fault": {"name": "Fusible sirène extérieure"},

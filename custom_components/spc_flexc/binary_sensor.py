@@ -38,8 +38,14 @@ FAULTS = (
     BinarySensorEntityDescription(key="mains_fault", name="230 V mains fault"),
     BinarySensorEntityDescription(key="battery_fault", name="Panel battery fault"),
     BinarySensorEntityDescription(key="panel_tamper", name="Panel tamper"),
-    BinarySensorEntityDescription(key="modem_1_fault", name="Modem 1 fault"),
-    BinarySensorEntityDescription(key="modem_1_line_fault", name="Modem 1 line fault"),
+    BinarySensorEntityDescription(key="modem_1_fault", translation_key="modem_1_fault"),
+    BinarySensorEntityDescription(
+        key="modem_1_line_fault", translation_key="modem_1_line_fault"
+    ),
+    BinarySensorEntityDescription(key="modem_2_fault", translation_key="modem_2_fault"),
+    BinarySensorEntityDescription(
+        key="modem_2_line_fault", translation_key="modem_2_line_fault"
+    ),
     BinarySensorEntityDescription(key="rf_jamming", name="RF jamming"),
     BinarySensorEntityDescription(key="xbus_mains_fault", name="X-BUS mains fault"),
     BinarySensorEntityDescription(key="xbus_battery_fault", name="X-BUS battery fault"),
