@@ -11,7 +11,7 @@ from functools import partial
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -474,6 +474,22 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
         self._reconnect_reconcile_task: asyncio.Task[None] | None = None
         self._pending_reconcile_generation = 0
         self._last_reconciled_generation = 0
+
+    @callback
+    def async_set_updated_data(self, data: SpcState) -> None:
+        """Publish live changes without postponing the periodic panel read.
+
+        All normal FlexC pushes mutate the already published state in place.
+        HA's default implementation resets the refresh timer and cancels a
+        pending refresh on every push, potentially starving periodic reads
+        during continuous EVENT or zone activity. Keep the existing deadline
+        while the coordinator is healthy; use the standard lifecycle for the
+        first publication, recovery after a failed update or replacement data.
+        """
+        if self.data is data and self.last_update_success:
+            self.async_update_listeners()
+            return
+        super().async_set_updated_data(data)
 
     async def async_restore_panel_tamper(self) -> None:
         """Restore last event-confirmed panel tamper state, if available."""

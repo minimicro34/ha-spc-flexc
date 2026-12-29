@@ -4,6 +4,17 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Preserve the periodic panel refresh deadline during real-time FlexC updates, preventing frequent events or zone changes from postponing panel diagnostics and conditional Ethernet reads indefinitely.
+- Prefer known live panel mains, battery and cabinet-tamper fault states in the card overview; keep snapshot-only alerts and fallback when paired entities are missing or unavailable.
+
+### Tests
+
+- Cover immediate live notifications without refresh timer resets, restored fault display with a stale snapshot, unavailable entity fallback and exact panel fault identity.
+
 ## [1.2.1] - 2026-12-26
 
 ### Version
