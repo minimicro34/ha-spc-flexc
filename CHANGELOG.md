@@ -21,7 +21,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Preserve periodic panel and Ethernet reads during frequent live events.
 - Avoid displaying restored faults from an older active snapshot when their exact live panel entity is known.
 
-### Validation and limitations
+### Known limitations
 
 - The maintainer verified periodic refresh during detector activity and immediate mains fault restoration on SPC4300 firmware 3.16.1 with beta.1. The ten new mappings use the existing event table; individual hardware validation is pending.
 - Failed communication, code tamper, Ethernet link and network fault remain snapshot-only. Physical Ethernet rollover validation remains pending.
