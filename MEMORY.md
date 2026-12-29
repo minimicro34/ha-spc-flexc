@@ -20,6 +20,8 @@ Historical event classifications must not be interpreted as persistent alarm sta
 
 Missing optional information must not be interpreted as proof that hardware is absent or that a fault has cleared.
 
+Periodic panel reads and real-time FlexC publishing are independent. Home Assistant's standard `async_set_updated_data` resets its refresh deadline; publishing an in-place change to a healthy coordinator must notify listeners without resetting that deadline. Retain the standard lifecycle for initial data, recovery, and replacement data. The card overview uses known panel mains, battery and cabinet tamper binary states in preference to the corresponding snapshot flags, with fallback for missing or unknown/unavailable entities. The detailed snapshot remains an independent timestamped observation; RF flags are not interchangeable with event-driven RF entities.
+
 ## Command safety
 
 Preserve the existing capability checks, arming prechecks and resulting-state verification.

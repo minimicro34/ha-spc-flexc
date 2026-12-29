@@ -260,16 +260,51 @@ test("panel status rows have scoped alignment and wrapping styles", () => {
   assert.match(frontend, /\[data-technical-section="panel-status"\] \.technical-line > span:last-child \{\s*text-align: right;/);
 });
 
-test("system health includes active snapshot faults without duplicating event faults", () => {
+test("system health prefers known live panel faults over the snapshot", () => {
   const card = new (cardClass())();
   card._t = (key) => key;
   card._locale = () => "en";
-  card._diagnosticScope = { entityIds: new Set() };
+  card._diagnosticScope = { entityIds: new Set(), selected: { config_entry_id: "entry" } };
   const snapshot = { entityId: "sensor.panel_status", stateObj: { state: "2026-11-26T20:00:00+00:00", attributes: { ethernet: {}, system_alerts: { mains_fault: { active: true }, network_fault: { active: true }, rf_jamming: { active: true }, battery_fault: { alerted: true }, cabinet_tamper: { isolated: true } } } } };
-  card._scopedStates = () => [snapshot, { entityId: "binary_sensor.renamed", registryEntry: { unique_id: "entry_mains_fault" }, stateObj: { state: "on", attributes: { device_class: "problem", friendly_name: "Mains" } } }, { entityId: "binary_sensor.rf", registryEntry: { unique_id: "entry_rf_jamming" }, stateObj: { state: "on", attributes: { device_class: "problem", friendly_name: "RF event" } } }];
-  assert.deepEqual(Array.from(card._getSystemDiagnostics().faults, f => f.friendlyName).sort(), ["Mains", "RF event", "panel_status.network_fault", "panel_status.rf_jamming"]);
+  const fault = (key, state, name, panel = "entry") => ({
+    entityId: "binary_sensor." + key,
+    registryEntry: { config_entry_id: panel, unique_id: panel + "_" + key },
+    stateObj: { state, attributes: { device_class: "problem", friendly_name: name } }
+  });
+  const mains = fault("mains_fault", "on", "Mains");
+  const xbus = fault("xbus_mains_fault", "off", "X-BUS mains");
+  const rf = fault("rf_jamming", "on", "RF event");
+  let scoped = [snapshot, mains, xbus, rf];
+  card._scopedStates = () => scoped;
+  const labels = () => Array.from(card._getSystemDiagnostics().faults, f => f.friendlyName).sort();
+  assert.deepEqual(labels(), ["Mains", "RF event", "panel_status.network_fault", "panel_status.rf_jamming"]);
+
+  // Live restore clears the overview while the technical snapshot stays active.
+  mains.stateObj.state = "off";
+  assert.deepEqual(labels(), ["RF event", "panel_status.network_fault", "panel_status.rf_jamming"]);
+  assert.equal(snapshot.stateObj.attributes.system_alerts.mains_fault.active, true);
+  for (const state of ["unknown", "unavailable"]) {
+    mains.stateObj.state = state;
+    assert.ok(labels().includes("panel_status.mains_fault"), state);
+  }
+  // An unrelated X-BUS fault or a different panel must not mask fallback.
+  scoped = [snapshot, xbus, rf];
+  assert.ok(labels().includes("panel_status.mains_fault"));
+  scoped.push(fault("mains_fault", "off", "Other mains", "other-entry"));
+  assert.ok(labels().includes("panel_status.mains_fault"));
+  for (const [key, entityKey] of [["battery_fault", "battery_fault"], ["cabinet_tamper", "panel_tamper"]]) {
+    snapshot.stateObj.attributes.system_alerts[key] = { active: true };
+    const live = fault(entityKey, "off", key);
+    scoped.push(live);
+    assert.ok(!labels().includes("panel_status." + key), key);
+    live.stateObj.state = "on";
+    assert.ok(labels().includes(key), key);
+    assert.ok(!labels().includes("panel_status." + key), key);
+    live.stateObj.state = "unavailable";
+    assert.ok(labels().includes("panel_status." + key), key);
+  }
   snapshot.stateObj.state = "unknown";
-  assert.equal(card._getSystemDiagnostics().faults.length, 2);
+  assert.deepEqual(labels(), ["RF event"]);
 });
 
 function journalCard(Card = cardClass()) {

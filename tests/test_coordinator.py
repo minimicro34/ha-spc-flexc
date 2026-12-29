@@ -316,6 +316,43 @@ def test_pir_event_rejects_wrong_area() -> None:
     coordinator.async_set_updated_data.assert_called_once_with(coordinator.state)
 
 
+@pytest.mark.asyncio
+async def test_live_updates_preserve_scheduled_panel_refresh(hass) -> None:
+    """A stream of live events must not reset the HA refresh deadline."""
+    entry = MagicMock()
+    entry.entry_id = "synthetic-entry"
+    entry.data = {}
+    with patch("custom_components.spc_flexc.coordinator.FlexCClient"):
+        coordinator = SpcFlexCCoordinator(hass, entry)
+    coordinator.state.zones[3] = ZoneState(
+        zone_id=3, area_id=1, zone_type=0, logic_input=0
+    )
+    coordinator.async_set_updated_data(coordinator.state)
+    listener = MagicMock()
+    remove_listener = coordinator.async_add_listener(listener)
+    try:
+        scheduled_refresh = coordinator._unsub_refresh
+        assert scheduled_refresh is not None
+        for event_id, expected in ((2100, 1), (2101, 0), (2100, 1)):
+            coordinator._handle_flexc_event(
+                {"EV_ID": str(event_id), "ZONE_ID": "3", "AREA_ID": "1"}
+            )
+            assert coordinator.state.zones[3].logic_input == expected
+            assert coordinator._unsub_refresh is scheduled_refresh
+
+        assert listener.call_count == 3
+        assert coordinator.last_update_success
+
+        # A failed coordinator retains HA's existing recovery semantics.
+        coordinator.last_update_success = False
+        coordinator.async_set_updated_data(coordinator.state)
+        assert coordinator.last_update_success
+        assert coordinator._unsub_refresh is not scheduled_refresh
+        assert listener.call_count == 4
+    finally:
+        remove_listener()
+
+
 def test_handle_flexc_event() -> None:
     """Test applying a FlexC EVENT to coordinator state."""
     coordinator = MagicMock(spec=SpcFlexCCoordinator)

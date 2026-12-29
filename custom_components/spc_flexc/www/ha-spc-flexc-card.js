@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.2";
+const CARD_VERSION = "1.2.3";
 
 // One in-flight clock action per panel in this loaded dashboard page.
 const spcClockBusy = new Set();
@@ -1031,8 +1031,15 @@ class SpcFlexCCard extends HTMLElement {
       for (const [key, flags] of Object.entries(snapshot.stateObj.attributes.system_alerts || {})) {
         if (flags?.active !== true) continue;
         const suffix = existing[key];
-        if (suffix && faults.some((fault) =>
-          String(fault.registryEntry?.unique_id || "").endsWith(`_${suffix}`)
+        // The paired live fault entity already reconciles polling and events.
+        // Its known OFF is as authoritative as ON; the snapshot may be older.
+        // Match the exact panel-level unique ID, not an X-BUS suffix.
+        const panelId = scope.selected?.config_entry_id;
+        if (suffix && panelId && diagnostics.some((fault) =>
+          fault.deviceClass === "problem" &&
+          ["on", "off"].includes(fault.stateObj.state) &&
+          fault.registryEntry?.config_entry_id === panelId &&
+          fault.registryEntry.unique_id === `${panelId}_${suffix}`
         )) continue;
         faults.push({ friendlyName: this._t(`panel_status.${key}`) });
       }
