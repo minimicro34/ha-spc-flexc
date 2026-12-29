@@ -4,7 +4,12 @@ All notable changes to SPC FlexC are documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.2.2-beta.1] - 2026-12-29
+
+### Version
+
+- Integration (`manifest.json`): `1.2.2-beta.1`
+- SPC FlexC Card: `1.2.3`
 
 ### Fixed
 
@@ -14,6 +19,14 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Tests
 
 - Cover immediate live notifications without refresh timer resets, restored fault display with a stale snapshot, unavailable entity fallback and exact panel fault identity.
+
+### Known limitations
+
+- Real-panel validation of periodic refresh during live events and fault/restore display is pending. Physical Ethernet rollover validation remains pending.
+
+**Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1...v1.2.2-beta.1
+
+---
 
 ## [1.2.1] - 2026-12-26
 

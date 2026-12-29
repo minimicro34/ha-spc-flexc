@@ -1,4 +1,4 @@
-const CARD_VERSION = "1.2.2";
+const CARD_VERSION = "1.2.3";
 
 // One in-flight clock action per panel in this loaded dashboard page.
 const spcClockBusy = new Set();
