@@ -59,6 +59,16 @@ PANEL_FAULT_ALERTS: dict[str, str] = {
     "mains_fault": "mains_fault",
     "battery_fault": "battery_fault",
     "panel_tamper": "cabinet_tamper",
+    "psu_fault": "psu_fault",
+    "aux_fuse_fault": "aux_fuse_fault",
+    "external_bell_fuse_fault": "external_bell_fuse_fault",
+    "internal_bell_fuse_fault": "internal_bell_fuse_fault",
+    "bell_tamper": "bell_tamper",
+    "aux_tamper_1": "aux_tamper_1",
+    "aux_tamper_2": "aux_tamper_2",
+    "antenna_tamper": "antenna_tamper",
+    "panel_rf_jamming": "rf_jamming",
+    "xbus_cable_fault": "xbus_cable_fault",
 }
 
 

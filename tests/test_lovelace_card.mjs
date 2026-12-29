@@ -292,7 +292,20 @@ test("system health prefers known live panel faults over the snapshot", () => {
   assert.ok(labels().includes("panel_status.mains_fault"));
   scoped.push(fault("mains_fault", "off", "Other mains", "other-entry"));
   assert.ok(labels().includes("panel_status.mains_fault"));
-  for (const [key, entityKey] of [["battery_fault", "battery_fault"], ["cabinet_tamper", "panel_tamper"]]) {
+  for (const [key, entityKey] of [
+    ["battery_fault", "battery_fault"],
+    ["cabinet_tamper", "panel_tamper"],
+    ["psu_fault", "psu_fault"],
+    ["aux_fuse_fault", "aux_fuse_fault"],
+    ["external_bell_fuse_fault", "external_bell_fuse_fault"],
+    ["internal_bell_fuse_fault", "internal_bell_fuse_fault"],
+    ["bell_tamper", "bell_tamper"],
+    ["aux_tamper_1", "aux_tamper_1"],
+    ["aux_tamper_2", "aux_tamper_2"],
+    ["antenna_tamper", "antenna_tamper"],
+    ["rf_jamming", "panel_rf_jamming"],
+    ["xbus_cable_fault", "xbus_cable_fault"],
+  ]) {
     snapshot.stateObj.attributes.system_alerts[key] = { active: true };
     const live = fault(entityKey, "off", key);
     scoped.push(live);
@@ -302,6 +315,7 @@ test("system health prefers known live panel faults over the snapshot", () => {
     assert.ok(!labels().includes("panel_status." + key), key);
     live.stateObj.state = "unavailable";
     assert.ok(labels().includes("panel_status." + key), key);
+    if (key === "rf_jamming") assert.ok(labels().includes("RF event"));
   }
   snapshot.stateObj.state = "unknown";
   assert.deepEqual(labels(), ["RF event"]);

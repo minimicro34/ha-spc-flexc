@@ -121,6 +121,16 @@ class FaultState:
     mains_fault: bool | None = None
     battery_fault: bool | None = None
     panel_tamper: bool | None = None
+    psu_fault: bool | None = None
+    aux_fuse_fault: bool | None = None
+    external_bell_fuse_fault: bool | None = None
+    internal_bell_fuse_fault: bool | None = None
+    bell_tamper: bool | None = None
+    aux_tamper_1: bool | None = None
+    aux_tamper_2: bool | None = None
+    antenna_tamper: bool | None = None
+    panel_rf_jamming: bool | None = None
+    xbus_cable_fault: bool | None = None
     modem_1_fault: bool | None = None
     modem_1_line_fault: bool | None = None
     modem_2_fault: bool | None = None

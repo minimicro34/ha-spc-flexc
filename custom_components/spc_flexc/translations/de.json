@@ -52,6 +52,16 @@
   },
   "entity": {
     "binary_sensor": {
+      "psu_fault": {"name": "Netzteilfehler"},
+      "aux_fuse_fault": {"name": "Störung AUX-Sicherung"},
+      "external_bell_fuse_fault": {"name": "Störung Sicherung Aussensirene"},
+      "internal_bell_fuse_fault": {"name": "Störung Sicherung Innensirene"},
+      "bell_tamper": {"name": "Sabotage Sirene"},
+      "aux_tamper_1": {"name": "Zentrale Sabotage 1"},
+      "aux_tamper_2": {"name": "Zentrale Sabotage 2"},
+      "antenna_tamper": {"name": "Sabotage Antenne"},
+      "panel_rf_jamming": {"name": "Fremdfunk Zentrale"},
+      "xbus_cable_fault": {"name": "X-BUS-Kabelstörung"},
       "xbus_tamper_fault": {
         "name": "Sabotagestörung"
       },

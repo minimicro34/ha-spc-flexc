@@ -52,6 +52,16 @@
   },
   "entity": {
     "binary_sensor": {
+      "psu_fault": {"name": "PSU fault"},
+      "aux_fuse_fault": {"name": "Auxiliary fuse fault"},
+      "external_bell_fuse_fault": {"name": "External bell fuse fault"},
+      "internal_bell_fuse_fault": {"name": "Internal bell fuse fault"},
+      "bell_tamper": {"name": "Bell tamper"},
+      "aux_tamper_1": {"name": "Auxiliary tamper 1"},
+      "aux_tamper_2": {"name": "Auxiliary tamper 2"},
+      "antenna_tamper": {"name": "Antenna tamper"},
+      "panel_rf_jamming": {"name": "Controller RF jamming"},
+      "xbus_cable_fault": {"name": "X-BUS cable fault"},
       "door_open": {"name": "Door"},
       "door_exit_button": {
         "name": "Exit button",

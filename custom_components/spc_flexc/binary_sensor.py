@@ -43,6 +43,28 @@ FAULTS = (
     BinarySensorEntityDescription(key="rf_jamming", name="RF jamming"),
     BinarySensorEntityDescription(key="xbus_mains_fault", name="X-BUS mains fault"),
     BinarySensorEntityDescription(key="xbus_battery_fault", name="X-BUS battery fault"),
+    BinarySensorEntityDescription(key="psu_fault", translation_key="psu_fault"),
+    BinarySensorEntityDescription(
+        key="aux_fuse_fault", translation_key="aux_fuse_fault"
+    ),
+    BinarySensorEntityDescription(
+        key="external_bell_fuse_fault", translation_key="external_bell_fuse_fault"
+    ),
+    BinarySensorEntityDescription(
+        key="internal_bell_fuse_fault", translation_key="internal_bell_fuse_fault"
+    ),
+    BinarySensorEntityDescription(key="bell_tamper", translation_key="bell_tamper"),
+    BinarySensorEntityDescription(key="aux_tamper_1", translation_key="aux_tamper_1"),
+    BinarySensorEntityDescription(key="aux_tamper_2", translation_key="aux_tamper_2"),
+    BinarySensorEntityDescription(
+        key="antenna_tamper", translation_key="antenna_tamper"
+    ),
+    BinarySensorEntityDescription(
+        key="panel_rf_jamming", translation_key="panel_rf_jamming"
+    ),
+    BinarySensorEntityDescription(
+        key="xbus_cable_fault", translation_key="xbus_cable_fault"
+    ),
 )
 
 
