@@ -1027,7 +1027,21 @@ class SpcFlexCCard extends HTMLElement {
 
     const snapshot = this._panelStatusSnapshot();
     if (snapshot && !["unknown", "unavailable"].includes(snapshot.stateObj.state)) {
-      const existing = { mains_fault: "mains_fault", battery_fault: "battery_fault", cabinet_tamper: "panel_tamper" };
+      const existing = {
+        mains_fault: "mains_fault",
+        battery_fault: "battery_fault",
+        cabinet_tamper: "panel_tamper",
+        psu_fault: "psu_fault",
+        aux_fuse_fault: "aux_fuse_fault",
+        external_bell_fuse_fault: "external_bell_fuse_fault",
+        internal_bell_fuse_fault: "internal_bell_fuse_fault",
+        bell_tamper: "bell_tamper",
+        aux_tamper_1: "aux_tamper_1",
+        aux_tamper_2: "aux_tamper_2",
+        antenna_tamper: "antenna_tamper",
+        rf_jamming: "panel_rf_jamming",
+        xbus_cable_fault: "xbus_cable_fault",
+      };
       for (const [key, flags] of Object.entries(snapshot.stateObj.attributes.system_alerts || {})) {
         if (flags?.active !== true) continue;
         const suffix = existing[key];

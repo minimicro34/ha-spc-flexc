@@ -52,6 +52,16 @@
   },
   "entity": {
     "binary_sensor": {
+      "psu_fault": {"name": "Défaut alimentation"},
+      "aux_fuse_fault": {"name": "Fusible auxiliaire"},
+      "external_bell_fuse_fault": {"name": "Fusible sirène extérieure"},
+      "internal_bell_fuse_fault": {"name": "Fusible sirène intérieure"},
+      "bell_tamper": {"name": "Autoprotection sirène"},
+      "aux_tamper_1": {"name": "Autoprotection auxiliaire 1"},
+      "aux_tamper_2": {"name": "Autoprotection auxiliaire 2"},
+      "antenna_tamper": {"name": "Autoprotection antenne"},
+      "panel_rf_jamming": {"name": "Brouillage RF centrale"},
+      "xbus_cable_fault": {"name": "Défaut câble X-BUS"},
       "xbus_tamper_fault": {
         "name": "Défaut d’autoprotection"
       },

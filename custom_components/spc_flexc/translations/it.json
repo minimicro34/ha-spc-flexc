@@ -52,6 +52,16 @@
   },
   "entity": {
     "binary_sensor": {
+      "psu_fault": {"name": "Guasto alimentatore"},
+      "aux_fuse_fault": {"name": "Guasto fusibile ausiliario"},
+      "external_bell_fuse_fault": {"name": "Guasto fusibile sirena esterna"},
+      "internal_bell_fuse_fault": {"name": "Guasto fusibile sirena interna"},
+      "bell_tamper": {"name": "Manomissione sirena"},
+      "aux_tamper_1": {"name": "Manomissione ausiliaria 1"},
+      "aux_tamper_2": {"name": "Manomissione ausiliaria 2"},
+      "antenna_tamper": {"name": "Manomissione antenna"},
+      "panel_rf_jamming": {"name": "Disturbo RF centrale"},
+      "xbus_cable_fault": {"name": "Guasto cavo X-BUS"},
       "xbus_tamper_fault": {
         "name": "Guasto manomissione"
       },

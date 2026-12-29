@@ -367,3 +367,55 @@ async def test_diagnostic_snapshot_cleared_on_failed_read() -> None:
     assert coordinator.state.system_alerts == {}
     assert coordinator.state.panel_ethernet == {}
     assert coordinator.state.faults.mains_fault is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "alert_key", "bit", "fault_id", "restore_id"),
+    [
+        ("psu_fault", "psu_fault", 21, 5030, 5031),
+        ("aux_fuse_fault", "aux_fuse_fault", 2, 5024, 5025),
+        ("external_bell_fuse_fault", "external_bell_fuse_fault", 3, 5012, 5013),
+        ("internal_bell_fuse_fault", "internal_bell_fuse_fault", 4, 5018, 5019),
+        ("bell_tamper", "bell_tamper", 5, 5200, 5201),
+        ("aux_tamper_1", "aux_tamper_1", 7, 5212, 5213),
+        ("aux_tamper_2", "aux_tamper_2", 8, 5218, 5219),
+        ("antenna_tamper", "antenna_tamper", 9, 5106, 5107),
+        ("panel_rf_jamming", "rf_jamming", 10, 5100, 5101),
+        ("xbus_cable_fault", "xbus_cable_fault", 15, 5300, 5301),
+    ],
+)
+async def test_extended_panel_fault_reconciliation(
+    field, alert_key, bit, fault_id, restore_id
+) -> None:
+    mask = f"{1 << bit:08X}"
+    coordinator = _coordinator(_status(input_mask=mask))
+    await _read(coordinator)
+    assert getattr(coordinator.state.faults, field) is True
+    assert coordinator.state.system_alerts[alert_key]["active"] is True
+
+    async def read_with_restore():
+        SpcFlexCCoordinator._handle_flexc_event(coordinator, {"EV_ID": str(restore_id)})
+        return parse_status_panel(_status(input_mask=mask))
+
+    coordinator.client.async_get_panel_status = AsyncMock(side_effect=read_with_restore)
+    await _read(coordinator)
+    assert getattr(coordinator.state.faults, field) is False
+    assert coordinator.state.system_alerts[alert_key]["active"] is True
+
+    async def read_with_fault():
+        SpcFlexCCoordinator._handle_flexc_event(coordinator, {"EV_ID": str(fault_id)})
+        return parse_status_panel(_status(input_mask="00000000", ALERT=mask))
+
+    coordinator.client.async_get_panel_status = AsyncMock(side_effect=read_with_fault)
+    await _read(coordinator)
+    assert getattr(coordinator.state.faults, field) is True
+    assert coordinator.state.system_alerts[alert_key]["active"] is False
+    assert coordinator.state.system_alerts[alert_key]["alerted"] is True
+
+    coordinator.client.async_get_panel_status = AsyncMock(
+        return_value=parse_status_panel(_status(input_mask="00000000", ALERT=mask))
+    )
+    await _read(coordinator)
+    assert getattr(coordinator.state.faults, field) is False
+    assert coordinator.state.system_alerts[alert_key]["alerted"] is True

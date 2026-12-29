@@ -52,6 +52,16 @@
   },
   "entity": {
     "binary_sensor": {
+      "psu_fault": {"name": "PSU-fel"},
+      "aux_fuse_fault": {"name": "Fel på säkring till AUX-utgång"},
+      "external_bell_fuse_fault": {"name": "Fel på säkring till extern siren"},
+      "internal_bell_fuse_fault": {"name": "Fel på säkring till intern siren"},
+      "bell_tamper": {"name": "Sirensabotage"},
+      "aux_tamper_1": {"name": "AUX-utgång, sabotage 1"},
+      "aux_tamper_2": {"name": "AUX-utgång, sabotage 2"},
+      "antenna_tamper": {"name": "Antennsabotage"},
+      "panel_rf_jamming": {"name": "RF-störning i centralen"},
+      "xbus_cable_fault": {"name": "X-BUS-kabelfel"},
       "xbus_tamper_fault": {
         "name": "Sabotage"
       },

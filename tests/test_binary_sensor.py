@@ -441,3 +441,32 @@ def test_zone_logic_input_is_not_boolean(
     sensor, coordinator = _zone_sensor(logic_input=logic_input)
     coordinator.data.zones[1].event_tamper = tamper
     assert sensor.is_on is expected
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "psu_fault",
+        "aux_fuse_fault",
+        "external_bell_fuse_fault",
+        "internal_bell_fuse_fault",
+        "bell_tamper",
+        "aux_tamper_1",
+        "aux_tamper_2",
+        "antenna_tamper",
+        "panel_rf_jamming",
+        "xbus_cable_fault",
+    ],
+)
+def test_additional_panel_fault_binary_sensor(key) -> None:
+    coordinator = _coordinator()
+    description = next(description for description in FAULTS if description.key == key)
+    entity = SpcBinary(coordinator, description, "faults")
+    assert entity.unique_id == f"test_{key}"
+    assert entity.entity_description.translation_key == key
+    assert entity._attr_device_class == BinarySensorDeviceClass.PROBLEM
+    assert entity.is_on is None
+    setattr(coordinator.data.faults, key, True)
+    assert entity.is_on is True
+    setattr(coordinator.data.faults, key, False)
+    assert entity.is_on is False

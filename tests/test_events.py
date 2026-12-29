@@ -508,3 +508,42 @@ def test_zone_type_event_families(
         )
         assert getattr(zone, field) is expected
     assert zone.logic_input == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "fault_id", "restore_id"),
+    [
+        ("psu_fault", 5030, 5031),
+        ("aux_fuse_fault", 5024, 5025),
+        ("external_bell_fuse_fault", 5012, 5013),
+        ("internal_bell_fuse_fault", 5018, 5019),
+        ("bell_tamper", 5200, 5201),
+        ("aux_tamper_1", 5212, 5213),
+        ("aux_tamper_2", 5218, 5219),
+        ("antenna_tamper", 5106, 5107),
+        ("panel_rf_jamming", 5100, 5101),
+        ("xbus_cable_fault", 5300, 5301),
+    ],
+)
+def test_additional_panel_fault_event_cycle(field, fault_id, restore_id) -> None:
+    faults = FaultState()
+    assert getattr(faults, field) is None
+    assert apply_event(faults, {"EV_ID": str(fault_id)}) is True
+    assert getattr(faults, field) is True
+    assert apply_event(faults, {"EV_ID": str(fault_id)}) is False
+    assert apply_event(faults, {"EV_ID": str(restore_id)}) is True
+    assert getattr(faults, field) is False
+    assert apply_event(faults, {"EV_ID": str(restore_id)}) is False
+
+
+def test_controller_rf_and_expander_rf_are_independent() -> None:
+    faults = FaultState()
+    assert apply_event(faults, {"EV_ID": "5336"})
+    assert apply_event(faults, {"EV_ID": "5100"})
+    assert apply_event(faults, {"EV_ID": "5101"})
+    assert faults.panel_rf_jamming is False
+    assert faults.rf_jamming is True
+    assert apply_event(faults, {"EV_ID": "5100"})
+    assert apply_event(faults, {"EV_ID": "5337"})
+    assert faults.panel_rf_jamming is True
+    assert faults.rf_jamming is False
