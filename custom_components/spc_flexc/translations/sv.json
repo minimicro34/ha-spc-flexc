@@ -52,6 +52,10 @@
   },
   "entity": {
     "binary_sensor": {
+      "modem_1_fault": {"name": "Modem 1-fel"},
+      "modem_1_line_fault": {"name": "Modem 1-linjefel"},
+      "modem_2_fault": {"name": "Modem 2-fel"},
+      "modem_2_line_fault": {"name": "Modem 2-linjefel"},
       "psu_fault": {"name": "PSU-fel"},
       "aux_fuse_fault": {"name": "Fel på säkring till AUX-utgång"},
       "external_bell_fuse_fault": {"name": "Fel på säkring till extern siren"},

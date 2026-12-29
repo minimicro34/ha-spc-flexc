@@ -52,6 +52,10 @@
   },
   "entity": {
     "binary_sensor": {
+      "modem_1_fault": {"name": "Modem 1 Störung"},
+      "modem_1_line_fault": {"name": "Modem 1 Leitungsstörung"},
+      "modem_2_fault": {"name": "Modem 2 Störung"},
+      "modem_2_line_fault": {"name": "Modem 2 Leitungsstörung"},
       "psu_fault": {"name": "Netzteilfehler"},
       "aux_fuse_fault": {"name": "Störung AUX-Sicherung"},
       "external_bell_fuse_fault": {"name": "Störung Sicherung Aussensirene"},

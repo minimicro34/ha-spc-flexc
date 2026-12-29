@@ -77,6 +77,22 @@ def test_standard_panel_fault_and_connection_sensors() -> None:
     assert connection.is_on is False
 
 
+@pytest.mark.parametrize(
+    "key",
+    ["modem_1_fault", "modem_1_line_fault", "modem_2_fault", "modem_2_line_fault"],
+)
+def test_modem_fault_binary_sensor(key) -> None:
+    coordinator = _coordinator()
+    description = next(description for description in FAULTS if description.key == key)
+    entity = SpcBinary(coordinator, description, "faults")
+    assert entity.unique_id == f"test_{key}"
+    assert entity.entity_description.translation_key == key
+    assert entity._attr_device_class == BinarySensorDeviceClass.PROBLEM
+    assert entity.is_on is None
+    setattr(coordinator.data.faults, key, True)
+    assert entity.is_on is True
+
+
 def test_atp_fault_sensor_state_and_availability() -> None:
     coordinator = _coordinator()
     coordinator.data.ats[2] = AtsState(

@@ -180,6 +180,42 @@ test("technical diagnostic lines escape both labels and values", () => {
   assert.doesNotMatch(html, /<img>/);
 });
 
+test("modem diagnostics use panel-scoped identities and translated fault states", () => {
+  const Card = cardClass();
+  const card = new Card();
+  card._hass = { locale: { language: "fr" } };
+  card._diagnosticScope = { selected: { config_entry_id: "entry" } };
+  const make = (key, state, panel = "entry") => ({
+    entityId: `binary_sensor.${panel}_${key}`,
+    stateObj: { state, attributes: { friendly_name: "UNRELATED INSTALLATION NAME" } },
+    registryEntry: { config_entry_id: panel, unique_id: `${panel}_${key}` },
+  });
+  const modem2 = make("modem_2_fault", "unknown");
+  const line2 = make("modem_2_line_fault", "unavailable");
+  const modem1 = make("modem_1_fault", "on");
+  card._scopedStates = () => [
+    make("modem_1_fault", "off", "other"),
+    modem1, make("modem_1_line_fault", "off"), modem2, line2,
+  ];
+  let html = card._renderModemDiagnostics();
+  assert.match(html, /data-system-detail-key="modems"/);
+  assert.match(html, /Défaut modem 1/);
+  assert.match(html, /Défaut ligne modem 2/);
+  assert.match(html, /Inconnu/);
+  assert.match(html, /Indisponible/);
+  assert.match(html, /1 Défaut/);
+  assert.doesNotMatch(html, /UNRELATED INSTALLATION NAME/);
+  modem1.stateObj.state = "off";
+  html = card._renderModemDiagnostics();
+  assert.match(html, /État non déterminé/);
+  modem2.stateObj.state = "off";
+  line2.stateObj.state = "off";
+  html = card._renderModemDiagnostics();
+  assert.match(html, /<summary class="ok">Aucun défaut actif/);
+  card._diagnosticScope.selected.config_entry_id = "missing";
+  assert.equal(card._renderModemDiagnostics(), "");
+});
+
 test("unknown alarm states never receive the armed or disarmed styling", () => {
   const Card = cardClass();
   const card = new Card();

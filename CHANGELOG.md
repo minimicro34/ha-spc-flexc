@@ -15,6 +15,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Ten diagnostic binary sensors for controller power supply, external/internal/auxiliary fuses, bell and auxiliary tampers, antenna tamper, controller RF jamming and X-BUS cable fault. The controller RF entity is independent of the existing X-BUS RF entity.
 - Extend immediate fault/restore precedence in the overview to 13 system conditions, while preserving the timestamped diagnostic snapshot and fallback.
+- Add independent modem 2 fault and line-fault diagnostics, protect both modems against stale empty-alert responses, and group the four localized states in a collapsible Modems section beside panel status.
 
 ### Fixed
 
@@ -23,7 +24,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Known limitations
 
-- The maintainer verified periodic refresh during detector activity and immediate mains fault restoration on SPC4300 firmware 3.16.1 with beta.1. The ten new mappings use the existing event table; individual hardware validation is pending.
+- The maintainer verified periodic refresh during detector activity and immediate mains fault restoration on SPC4300 firmware 3.16.1 with beta.1. The ten new system mappings and modem 2 mappings use the existing event table; individual hardware validation is pending.
 - Failed communication, code tamper, Ethernet link and network fault remain snapshot-only. Physical Ethernet rollover validation remains pending.
 
 **Full Changelog:** https://github.com/minimicro34/ha-spc-flexc/compare/v1.2.1...v1.2.2

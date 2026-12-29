@@ -50,6 +50,7 @@ from .flexc.discovery import (
 )
 from .flexc.events import (
     EVENT_STATE_MAP,
+    MODEM_FAULT_FIELDS,
     apply_area_event,
     apply_area_intrusion_event,
     apply_event,
@@ -1264,13 +1265,21 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
                 )
                 if summary:
                     self.state.panel = _panel_state_from_summary(summary, dt_util.now())
+                modem_revisions = dict(self._fault_event_revisions)
                 alerts = await async_retry_read_once(
                     self.client.async_get_alert_status,
                     description="reading panel alerts",
                 )
                 if not alerts:
-                    self.state.faults.modem_1_fault = False
-                    self.state.faults.modem_1_line_fault = False
+                    for field in MODEM_FAULT_FIELDS:
+                        revision = self._fault_event_revisions.get(field, 0)
+                        if revision != modem_revisions.get(field, 0):
+                            continue
+                        # Keep the existing modem 1 fallback. A modem 2 with
+                        # no observed state is unknown, not proven installed.
+                        current = getattr(self.state.faults, field)
+                        if field.startswith("modem_1_") or current is not None:
+                            setattr(self.state.faults, field, False)
                     self.state.faults.rf_jamming = False
                     self.state.faults.xbus_battery_fault = False
                     self.state.faults.xbus_mains_fault = False
@@ -2002,7 +2011,10 @@ class SpcFlexCCoordinator(DataUpdateCoordinator[SpcState]):
 
         before = _alarm_snapshot() if _LOGGER.isEnabledFor(logging.DEBUG) else None
         mapped_fault = EVENT_STATE_MAP.get(event_id) if event_id is not None else None
-        if mapped_fault is not None and mapped_fault[0] in PANEL_FAULT_ALERTS:
+        if mapped_fault is not None and (
+            mapped_fault[0] in PANEL_FAULT_ALERTS
+            or mapped_fault[0] in MODEM_FAULT_FIELDS
+        ):
             revisions = self._fault_event_revisions
             revisions[mapped_fault[0]] = revisions.get(mapped_fault[0], 0) + 1
         fault_changed = apply_event(self.state.faults, event)

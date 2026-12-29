@@ -1564,6 +1564,45 @@ class SpcFlexCCard extends HTMLElement {
     `;
   }
 
+  _renderModemDiagnostics() {
+    const panelId = this._diagnosticScope?.selected?.config_entry_id;
+    if (!panelId) return "";
+    const keys = ["modem_1_fault", "modem_1_line_fault", "modem_2_fault", "modem_2_line_fault"];
+    const states = this._scopedStates(true);
+    const entries = keys.map((key) => ({
+      key,
+      item: states.find(({ entityId, registryEntry }) =>
+        entityId.startsWith("binary_sensor.") &&
+        registryEntry?.config_entry_id === panelId &&
+        registryEntry.unique_id === `${panelId}_${key}`
+      ),
+    })).filter(({ item }) => item);
+    if (!entries.length) return "";
+    const rows = entries.map(({ key, item }) => {
+      const state = item.stateObj.state;
+      const label = state === "on" ? "state.fault" : state === "off" ? "system.no_fault"
+        : state === "unavailable" ? "state.unavailable" : "state.unknown_short";
+      const tone = state === "on" ? "danger" : state === "off" ? "ok" : "muted";
+      return this._technicalLine(this._t(`system.${key}`), this._t(label), tone);
+    }).join("");
+    const active = entries.filter(({ item }) => item.stateObj.state === "on").length;
+    const complete = entries.length === keys.length &&
+      entries.every(({ item }) => ["on", "off"].includes(item.stateObj.state));
+    const summary = active ? `${active} ${this._t(active === 1 ? "state.fault" : "system.active_faults")}`
+      : this._t(complete ? "system.no_fault" : "system.state_unknown");
+    return `
+      <div class="technical-section" data-technical-section="modems">
+        <div class="technical-section-title">${this._t("system.modem")}</div>
+        <details class="system-detail-card" data-system-detail-key="modems">
+          <summary class="${active ? "danger" : complete ? "ok" : "muted"}">${this._escapeHtml(summary)}</summary>
+          <div class="system-detail-body">
+            <div class="muted">${this._t("system.modem_observation")}</div>
+            ${rows}
+          </div>
+        </details>
+      </div>`;
+  }
+
   _renderTechnicalSystem() {
     const scope = this._diagnosticScope;
     const device = scope?.device || {};
@@ -1605,31 +1644,6 @@ class SpcFlexCCard extends HTMLElement {
         `${entityId} ${stateObj.attributes?.friendly_name || ""}`
       )
     );
-    const modemEntities = this._scopedStates(true).filter(({ entityId, stateObj }) =>
-      /modem/i.test(
-        `${entityId} ${stateObj.attributes?.friendly_name || ""}`
-      )
-    );
-
-    const renderEntityList = (title, entities) => {
-      const rows = entities
-        .filter(({ stateObj }) => this._valueWithUnit(stateObj) !== null)
-        .map(({ stateObj }) =>
-          this._technicalLine(
-            stateObj.attributes?.friendly_name || this._t("system.state"),
-            this._valueWithUnit(stateObj)
-          )
-        )
-        .join("");
-
-      return rows
-        ? `<div class="technical-section">
-            <div class="technical-section-title">${this._escapeHtml(title)}</div>
-            ${rows}
-          </div>`
-        : "";
-    };
-
     const identitySection = identityLines
       ? `<div class="technical-section" data-technical-section="panel">
           <div class="technical-section-title">${this._t("system.panel")}</div>
@@ -1771,6 +1785,7 @@ class SpcFlexCCard extends HTMLElement {
       eventSection,
       pirSection,
       this._renderPanelStatus(),
+      this._renderModemDiagnostics(),
       this._renderPanelClock(),
       this._renderPanelBoot(),
       this._renderEthernetCounters(),
@@ -1779,7 +1794,6 @@ class SpcFlexCCard extends HTMLElement {
       powerSection,
       this._renderFlexcCommunication(),
       this._renderXBusDevices(),
-      renderEntityList(this._t("system.modem"), modemEntities),
     ].join("");
 
     if (!content) {

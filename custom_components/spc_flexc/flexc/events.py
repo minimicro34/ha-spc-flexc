@@ -46,6 +46,11 @@ EVENT_STATE_MAP: dict[int, tuple[str, bool]] = {
     6101: ("modem_1_fault", False),
     6106: ("modem_1_line_fault", True),
     6107: ("modem_1_line_fault", False),
+    # Modem 2.
+    6112: ("modem_2_fault", True),
+    6113: ("modem_2_fault", False),
+    6114: ("modem_2_line_fault", True),
+    6115: ("modem_2_line_fault", False),
     # X-BUS.
     5324: ("xbus_mains_fault", True),
     5325: ("xbus_mains_fault", False),
@@ -55,6 +60,14 @@ EVENT_STATE_MAP: dict[int, tuple[str, bool]] = {
     5336: ("rf_jamming", True),
     5337: ("rf_jamming", False),
 }
+
+MODEM_FAULT_FIELDS = (
+    "modem_1_fault",
+    "modem_1_line_fault",
+    "modem_2_fault",
+    "modem_2_line_fault",
+)
+
 
 PANEL_EVENT_STATE_MAP: dict[int, tuple[str, bool]] = {
     7003: ("engineer_mode", True),
