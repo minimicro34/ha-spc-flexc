@@ -460,9 +460,7 @@ def test_zone_logic_input_is_not_boolean(
 )
 def test_additional_panel_fault_binary_sensor(key) -> None:
     coordinator = _coordinator()
-    description = next(
-        description for description in FAULTS if description.key == key
-    )
+    description = next(description for description in FAULTS if description.key == key)
     entity = SpcBinary(coordinator, description, "faults")
     assert entity.unique_id == f"test_{key}"
     assert entity.entity_description.translation_key == key

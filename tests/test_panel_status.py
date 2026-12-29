@@ -395,9 +395,7 @@ async def test_extended_panel_fault_reconciliation(
     assert coordinator.state.system_alerts[alert_key]["active"] is True
 
     async def read_with_restore():
-        SpcFlexCCoordinator._handle_flexc_event(
-            coordinator, {"EV_ID": str(restore_id)}
-        )
+        SpcFlexCCoordinator._handle_flexc_event(coordinator, {"EV_ID": str(restore_id)})
         return parse_status_panel(_status(input_mask=mask))
 
     coordinator.client.async_get_panel_status = AsyncMock(side_effect=read_with_restore)
@@ -406,9 +404,7 @@ async def test_extended_panel_fault_reconciliation(
     assert coordinator.state.system_alerts[alert_key]["active"] is True
 
     async def read_with_fault():
-        SpcFlexCCoordinator._handle_flexc_event(
-            coordinator, {"EV_ID": str(fault_id)}
-        )
+        SpcFlexCCoordinator._handle_flexc_event(coordinator, {"EV_ID": str(fault_id)})
         return parse_status_panel(_status(input_mask="00000000", ALERT=mask))
 
     coordinator.client.async_get_panel_status = AsyncMock(side_effect=read_with_fault)
