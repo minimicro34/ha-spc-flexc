@@ -2,6 +2,19 @@
 
 Newest runs first. Skipped runs do not invalidate earlier results.
 
+## 2027-01-02T13:59:50+00:00 — [run 53307239773, attempt 1](https://github.com/minimicro34/ha-spc-flexc/actions/runs/53307239773/attempts/1)
+
+Tested commit: `78788499fc13ff3fe2aa0e42f7bcc78b862b6219`
+
+| Channel | HA | pytest plugin | Status | Tests | Coverage |
+|---|---|---|---|---|---|
+| stable | 2026.12.4 | 2026.12.4 | SKIPPED | — | — |
+| previous | 2026.11.3 | 2026.11.3 | SKIPPED | — | — |
+| beta | 2027.1.0b0 | 2027.1.0b0 | SKIPPED | — | — |
+| minimum | 2026.11.0 | 2026.11.0 | SKIPPED | — | — |
+
+Python target: 3.14. Coverage: non-blocking Python line coverage of the integration. Compare only equivalent test suites on the same commit. Missing or unsuccessful measurements are shown as —. Normal CI coverage thresholds remain unchanged.
+
 ## 2027-01-01T15:18:04+00:00 — [run 53157506872, attempt 1](https://github.com/minimicro34/ha-spc-flexc/actions/runs/53157506872/attempts/1)
 
 Tested commit: `78788499fc13ff3fe2aa0e42f7bcc78b862b6219`
